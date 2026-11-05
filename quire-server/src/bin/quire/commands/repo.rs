@@ -59,3 +59,9 @@ pub async fn rm(quire: &Quire, name: &RepoName) -> Result<()> {
 
     Ok(())
 }
+
+pub async fn set_archived(quire: &Quire, name: &RepoName, archived: bool) -> Result<()> {
+    quire.repo(name)?.set_archived(archived)?;
+    tracing::info!(%name, archived, "set repository archived flag");
+    Ok(())
+}

@@ -18,6 +18,13 @@ pub enum Error {
     #[error("ref not found in {repo}: {ref_name}")]
     RefNotFound { repo: String, ref_name: String },
 
+    #[error("git config {key} failed in {repo}: {stderr}")]
+    GitConfig {
+        repo: String,
+        key: &'static str,
+        stderr: String,
+    },
+
     #[error(transparent)]
     #[diagnostic(transparent)]
     Fennel(#[from] Box<FennelError>),

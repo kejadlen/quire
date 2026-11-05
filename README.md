@@ -41,6 +41,10 @@ Other management commands: `quire repo list`, `quire repo rm foo.git`, and
 `quire mirror push foo.git refs/heads/main` (re-trigger mirroring of a ref),
 invoked the same way via SSH.
 
+To retire a repo without deleting it, run `quire repo archive foo.git`. An
+archived repo rejects pushes but can still be cloned and fetched.
+`quire repo unarchive foo.git` reverses it.
+
 ## Design principles
 
 Quire holds to a few principles:

@@ -129,6 +129,9 @@ impl std::fmt::Display for RepoName {
     }
 }
 
+/// Git config key in a bare repo marking it archived.
+const ARCHIVED_KEY: &str = "quire.archived";
+
 /// A resolved repository path.
 ///
 /// Created by `Quire::repo` after validating the name.
@@ -183,6 +186,60 @@ impl Repo {
         let mut cmd = std::process::Command::new("git");
         cmd.args(args).current_dir(self.path());
         cmd
+    }
+
+    /// Whether the repo is archived, which makes it read-only.
+    ///
+    /// Stored in the bare repo's own git config so the flag lives and dies
+    /// with the repo directory. Addressed as `--file config` rather than
+    /// `--local` so git never walks up into an enclosing repo's config.
+    pub fn is_archived(&self) -> Result<bool> {
+        let out = self
+            .git(&[
+                "config",
+                "--file",
+                "config",
+                "--type=bool",
+                "--get",
+                ARCHIVED_KEY,
+            ])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .output()?;
+        match out.status.code() {
+            Some(0) => Ok(String::from_utf8(out.stdout)?.trim() == "true"),
+            // git config exits 1 when the key is unset.
+            Some(1) => Ok(false),
+            _ => Err(self.git_config_error(&out)),
+        }
+    }
+
+    /// Set or clear the archived flag. Clearing an unset flag is a no-op.
+    pub fn set_archived(&self, archived: bool) -> Result<()> {
+        let args: &[&str] = if archived {
+            &["config", "--file", "config", ARCHIVED_KEY, "true"]
+        } else {
+            &["config", "--file", "config", "--unset", ARCHIVED_KEY]
+        };
+        let out = self
+            .git(args)
+            .stderr(std::process::Stdio::piped())
+            .output()?;
+        // git config --unset exits 5 when the key is already absent.
+        let already_unset = !archived && out.status.code() == Some(5);
+        if out.status.success() || already_unset {
+            Ok(())
+        } else {
+            Err(self.git_config_error(&out))
+        }
+    }
+
+    fn git_config_error(&self, out: &std::process::Output) -> crate::Error {
+        crate::Error::GitConfig {
+            repo: self.name().to_owned(),
+            key: ARCHIVED_KEY,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        }
     }
 
     /// Access CI operations for this repo.
@@ -409,6 +466,77 @@ mod tests {
         assert_eq!(repos.len(), 2);
         assert_eq!(repos[0].name(), "alpha.git");
         assert_eq!(repos[1].name(), "work/bravo.git");
+    }
+
+    fn bare_repo(dir: &tempfile::TempDir, name: &str) -> Repo {
+        let q = Quire::load(dir.path().to_path_buf()).expect("load");
+        let bare = q.repos_dir().join(name);
+        fs_err::create_dir_all(&bare).expect("mkdir");
+        git_in(&bare, &["init", "--bare", "-b", "main"]);
+        q.repo(name).expect("repo")
+    }
+
+    #[test]
+    fn new_repo_is_not_archived() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = bare_repo(&dir, "foo.git");
+        assert!(!repo.is_archived().expect("is_archived"));
+    }
+
+    #[test]
+    fn set_archived_round_trips() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = bare_repo(&dir, "foo.git");
+
+        repo.set_archived(true).expect("archive");
+        assert!(repo.is_archived().expect("is_archived"));
+
+        repo.set_archived(false).expect("unarchive");
+        assert!(!repo.is_archived().expect("is_archived"));
+    }
+
+    #[test]
+    fn set_archived_is_idempotent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = bare_repo(&dir, "foo.git");
+
+        repo.set_archived(false).expect("unarchive unset flag");
+        repo.set_archived(true).expect("archive");
+        repo.set_archived(true).expect("archive again");
+        assert!(repo.is_archived().expect("is_archived"));
+    }
+
+    #[test]
+    fn uninitialized_repo_dir_is_not_archived() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let q = Quire::load(dir.path().to_path_buf()).expect("load");
+        fs_err::create_dir_all(q.repos_dir().join("foo.git")).expect("mkdir");
+
+        let repo = q.repo("foo.git").expect("repo");
+        assert!(!repo.is_archived().expect("is_archived"));
+    }
+
+    #[test]
+    fn archived_flag_is_per_repo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let foo = bare_repo(&dir, "foo.git");
+        let bar = bare_repo(&dir, "bar.git");
+
+        foo.set_archived(true).expect("archive");
+        assert!(!bar.is_archived().expect("is_archived"));
+    }
+
+    #[test]
+    fn is_archived_rejects_non_boolean_value() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let repo = bare_repo(&dir, "foo.git");
+        git_in(
+            &repo.path(),
+            &["config", "--file", "config", ARCHIVED_KEY, "banana"],
+        );
+
+        let err = repo.is_archived().expect_err("non-boolean should error");
+        assert!(matches!(err, crate::Error::GitConfig { .. }), "{err:?}");
     }
 
     #[test]

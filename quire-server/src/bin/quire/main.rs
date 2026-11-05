@@ -94,6 +94,18 @@ enum RepoCommands {
         /// Repository name (e.g. foo.git or work/foo.git).
         name: RepoName,
     },
+
+    /// Mark a repository read-only and stop its CI and mirroring.
+    Archive {
+        /// Repository name (e.g. foo.git or work/foo.git).
+        name: RepoName,
+    },
+
+    /// Reverse `archive`, accepting pushes again.
+    Unarchive {
+        /// Repository name (e.g. foo.git or work/foo.git).
+        name: RepoName,
+    },
 }
 
 #[derive(Subcommand)]
@@ -189,6 +201,12 @@ async fn main() -> Result<()> {
             RepoCommands::New { name } => commands::repo::new(&quire, &name).await?,
             RepoCommands::List => commands::repo::list(&quire).await?,
             RepoCommands::Rm { name } => commands::repo::rm(&quire, &name).await?,
+            RepoCommands::Archive { name } => {
+                commands::repo::set_archived(&quire, &name, true).await?
+            }
+            RepoCommands::Unarchive { name } => {
+                commands::repo::set_archived(&quire, &name, false).await?
+            }
         },
         Commands::Ci { command } => match command {
             CiCommands::Validate { sha } => commands::ci::validate(sha.as_deref()).await?,

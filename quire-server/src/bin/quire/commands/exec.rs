@@ -46,6 +46,14 @@ fn dispatch_git(quire: &Quire, git_cmd: &str, args: &[String]) -> Result<()> {
 
     let repo = quire.repo(path)?;
 
+    // Every push arrives through here, so this is the archive's write gate.
+    if git_cmd == "git-receive-pack" {
+        ensure!(
+            !repo.is_archived()?,
+            "{path} is archived and read-only; run `quire repo unarchive {path}` to accept pushes again"
+        );
+    }
+
     tracing::info!(%git_cmd, %path, "dispatching git command");
     // Use `git <subcommand>` instead of `git-<subcommand>` so the git
     // binary handles dispatch to libexec/git-core/ internally.
@@ -82,6 +90,33 @@ fn dispatch_quire(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receive_pack_rejected_for_archived_repo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let quire = Quire::load(dir.path().to_path_buf()).expect("load");
+        let bare = quire.repos_dir().join("foo.git");
+        fs_err::create_dir_all(&bare).expect("mkdir");
+        let output = Command::new("git")
+            .args(["init", "--bare", "-b", "main"])
+            .current_dir(&bare)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .output()
+            .expect("git init");
+        assert!(output.status.success());
+        quire
+            .repo("foo.git")
+            .expect("repo")
+            .set_archived(true)
+            .expect("archive");
+
+        // Only the rejection path is testable: the accept path execs and
+        // would replace the test process.
+        let err = dispatch_git(&quire, "git-receive-pack", &["/foo.git".into()])
+            .expect_err("push to archived repo should be rejected");
+        assert!(err.to_string().contains("archived"), "{err}");
+    }
 
     #[test]
     fn mirror_dispatch_requires_push_subcommand() {
