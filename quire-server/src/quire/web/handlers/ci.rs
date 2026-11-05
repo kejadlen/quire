@@ -20,6 +20,7 @@ pub async fn run_list(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
     quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let q = quire.clone();
     let rn = repo_name.clone();
@@ -42,6 +43,7 @@ pub async fn run_list(
         sections: nav_sections(&repo_display, "ci", true),
         repo: repo_display,
         crumbs: None,
+        archived,
         runs: template_runs,
     };
     Ok(render(&tmpl))
@@ -54,6 +56,7 @@ pub async fn run_detail(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
     quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let q = quire.clone();
     let rn = repo_name.clone();
@@ -157,6 +160,7 @@ pub async fn run_detail(
         sections: nav_sections(&repo_display, "ci", true),
         repo: repo_display,
         crumbs: None,
+        archived,
         run: detail_run,
         jobs: detail_jobs,
         quire_ci_log,

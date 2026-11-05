@@ -23,3 +23,9 @@
     {% endif %}
   </div>
 </nav>
+{% if archived %}
+<p class="archived-banner">
+  <strong>This repository is archived.</strong>
+  It's read-only: pushes are rejected, and CI and mirroring are off.
+</p>
+{% endif %}

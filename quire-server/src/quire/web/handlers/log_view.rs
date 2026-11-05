@@ -18,6 +18,7 @@ pub async fn log_view(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = super::super::db::resolve_repo_name(&repo);
     let git_repo = quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let repo_d = repo_display.clone();
     let (changes, bookmark, head) = tokio::task::spawn_blocking(move || {
@@ -36,6 +37,7 @@ pub async fn log_view(
         sections: nav_sections(&repo_display, "log", auth.is_authenticated()),
         repo: repo_display,
         crumbs: None,
+        archived,
         changes,
         bookmark,
         head,

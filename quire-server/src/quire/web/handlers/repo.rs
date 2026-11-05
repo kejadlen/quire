@@ -27,6 +27,7 @@ pub async fn repo_home(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
     let git_repo = quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let q = quire.clone();
     let rn = repo_name.clone();
@@ -51,15 +52,13 @@ pub async fn repo_home(
     };
 
     let rd = repo_display.clone();
-    let (head, readme_html, recent_changes, mirrors, archived) =
-        tokio::task::spawn_blocking(move || {
-            let view = RepoView::new(&git_repo);
-            let (head, readme_html, recent_changes) = view.read_all(&rd);
-            let mirrors = view.mirrors(head.as_ref());
-            let archived = git_repo.is_archived();
-            (head, readme_html, recent_changes, mirrors, archived)
-        })
-        .await?;
+    let (head, readme_html, recent_changes, mirrors) = tokio::task::spawn_blocking(move || {
+        let view = RepoView::new(&git_repo);
+        let (head, readme_html, recent_changes) = view.read_all(&rd);
+        let mirrors = view.mirrors(head.as_ref());
+        (head, readme_html, recent_changes, mirrors)
+    })
+    .await?;
 
     let tmpl = RepoHomeTemplate {
         sections: nav_sections(&repo_display, "overview", is_authed),
@@ -71,7 +70,7 @@ pub async fn repo_home(
         recent_changes,
         clone_host: quire.config.host.clone(),
         mirrors,
-        archived: archived?,
+        archived,
     };
     Ok(render(&tmpl))
 }

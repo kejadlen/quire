@@ -19,6 +19,7 @@ pub async fn commit_view(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = super::super::db::resolve_repo_name(&repo);
     let git_repo = quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let sha_clone = sha.clone();
     let repo_d = repo_display.clone();
@@ -108,6 +109,7 @@ pub async fn commit_view(
         sections: nav_sections(&repo_display, "log", auth.is_authenticated()),
         repo: repo_display,
         crumbs: None,
+        archived,
         sha: sha.clone(),
         sha_short,
         sha_head: nav_id[..nav_id.len().min(4)].to_string(),

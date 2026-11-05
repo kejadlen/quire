@@ -122,6 +122,7 @@ impl Crumb {
 pub struct RunListTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub runs: Vec<RunListRow>,
     pub sections: Vec<SectionLink>,
 }
@@ -179,6 +180,7 @@ impl RunListRow {
 pub struct RunDetailTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub run: DetailRun,
     pub jobs: Vec<DetailJob>,
     pub quire_ci_log: String,
@@ -437,6 +439,7 @@ impl ConfigTemplate {
 pub struct TreeTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub sections: Vec<SectionLink>,
     /// Current directory path relative to repo root ("" = root).
     pub path: String,
@@ -526,6 +529,7 @@ impl TreeEntry {
 pub struct CommitTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub sections: Vec<SectionLink>,
     pub sha: String,
     pub sha_short: String,
@@ -568,6 +572,7 @@ pub struct CommitParent {
 pub struct LogTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub sections: Vec<SectionLink>,
     pub changes: Vec<ChangeRow>,
     pub bookmark: String,
@@ -587,6 +592,7 @@ impl LogTemplate {
 pub struct ErrorTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub title: String,
     pub detail: String,
 }
@@ -604,6 +610,7 @@ impl ErrorTemplate {
 pub struct FileViewTemplate {
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
+    pub archived: bool,
     pub sections: Vec<SectionLink>,
     pub path: String,
     pub bookmark: String,

@@ -40,6 +40,7 @@ async fn tree_or_file_at_path(
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
     let git_repo = quire.repo(&repo_name)?;
+    let archived = super::is_archived(&quire, &repo_name).await?;
 
     let path_clone = path.clone();
     let repo_d = repo_display.clone();
@@ -68,6 +69,7 @@ async fn tree_or_file_at_path(
                 sections: nav_sections(&repo_display, "tree", authed),
                 repo: repo_display,
                 crumbs: Some(crumbs),
+                archived,
                 path,
                 bookmark: tree_data.bookmark,
                 head: tree_data.head,
@@ -83,6 +85,7 @@ async fn tree_or_file_at_path(
                 sections: nav_sections(&repo_display, "tree", authed),
                 repo: repo_display.clone(),
                 crumbs: Some(crumbs),
+                archived,
                 path,
                 bookmark: file_data.bookmark,
                 sha_short: file_data.head.sha_short().to_string(),

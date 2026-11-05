@@ -21,6 +21,7 @@ use axum::http::header;
 use axum::response::{Html, IntoResponse, Response};
 
 use super::error::ResponseError;
+use super::error::WebError;
 use super::templates::ConfigTemplate;
 use crate::Quire;
 
@@ -30,6 +31,13 @@ pub(super) fn render<T: Template>(tmpl: &T) -> Response {
         Ok(body) => Html(body).into_response(),
         Err(e) => ResponseError::internal(e),
     }
+}
+
+/// Read a repo's archived flag off the async runtime, since it shells out to git.
+pub(super) async fn is_archived(quire: &Quire, repo_name: &str) -> Result<bool, WebError> {
+    let quire = quire.clone();
+    let repo_name = repo_name.to_owned();
+    Ok(tokio::task::spawn_blocking(move || quire.repo(&repo_name)?.is_archived()).await??)
 }
 
 /// Serve the compiled-in stylesheet.
@@ -279,26 +287,36 @@ mod tests {
             .expect("archive");
     }
 
+    const BANNER: &str = r#"class="archived-banner""#;
+    const REPO_PAGES: &[&str] = &[
+        "/example",
+        "/example/log",
+        "/example/tree",
+        "/example/tree/README.md",
+        "/example/ci",
+    ];
+
     #[tokio::test]
-    async fn repo_home_shows_archived_badge() {
+    async fn archived_banner_shows_on_every_repo_page() {
         let env = TestEnv::new();
         env.populate_repo("README.md", "# example\n");
         archive_example(&env);
 
-        let html = get_html(&env, "/example").await;
-        assert!(html.contains(r#"class="archived-badge""#), "badge missing");
+        for uri in REPO_PAGES {
+            let html = get_html(&env, uri).await;
+            assert!(html.contains(BANNER), "banner missing on {uri}");
+        }
     }
 
     #[tokio::test]
-    async fn repo_home_omits_badge_when_not_archived() {
+    async fn archived_banner_hidden_when_not_archived() {
         let env = TestEnv::new();
         env.populate_repo("README.md", "# example\n");
 
-        let html = get_html(&env, "/example").await;
-        assert!(
-            !html.contains(r#"class="archived-badge""#),
-            "badge rendered"
-        );
+        for uri in REPO_PAGES {
+            let html = get_html(&env, uri).await;
+            assert!(!html.contains(BANNER), "banner rendered on {uri}");
+        }
     }
 
     #[tokio::test]

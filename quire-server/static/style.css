@@ -84,6 +84,15 @@ pre { white-space: pre-wrap; word-break: break-word; }
 .page-nav a.nav-crumb:hover { color: var(--accent); }
 .page-nav .sep { color: var(--rule2); }
 
+.archived-banner {
+  margin: 0;
+  padding: var(--space-2xs) var(--space-xl);
+  background: var(--code);
+  border-block: 1px solid var(--rule);
+  font-size: var(--step--1);
+  color: var(--ink);
+}
+
 .page-main { padding: var(--space-m) var(--space-xl) var(--space-l); }
 
 .page-footer {
@@ -300,14 +309,6 @@ html.dark {
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
-}
-
-.archived-badge {
-  padding: 0 var(--space-3xs);
-  border: 1px solid var(--rule2);
-  border-radius: 3px;
-  font-size: 12px;
-  color: var(--muted);
 }
 
 .repo-position-age { color: var(--muted); }
@@ -1439,7 +1440,8 @@ a.code-line-num:hover,
     padding-right: var(--space-s);
   }
 
-  .page-main {
+  .page-main,
+  .archived-banner {
     padding-left: var(--space-s);
     padding-right: var(--space-s);
   }
