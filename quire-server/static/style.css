@@ -1384,16 +1384,11 @@ a.code-line-num:hover,
   color: var(--ink);
 }
 
-.repo-list {
-  border-top: 1px solid var(--rule);
-}
-
 .repo-list-item {
   display: flex;
   align-items: baseline;
   gap: var(--space-s);
-  padding: var(--space-xs) 0;
-  border-bottom: 1px solid var(--rule);
+  padding: var(--space-2xs) 0;
   text-decoration: none;
   color: var(--ink);
 }
