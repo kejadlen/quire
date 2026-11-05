@@ -78,16 +78,12 @@ impl Seeder {
         let src = std::env::current_dir()
             .into_diagnostic()
             .context("failed to get current directory")?;
-        let status = std::process::Command::new("git")
-            .args(["clone", "--bare"])
-            .arg(&src)
-            .arg(&bare_repo)
-            .status()
-            .into_diagnostic()
-            .context("failed to run git clone")?;
-        if !status.success() {
-            miette::bail!("git clone --bare failed with {status}");
-        }
+        clone_bare(&src, &bare_repo)?;
+
+        // A local clone of the first is cheap (hardlinked objects) and gives
+        // the archived badge and list section something to render.
+        clone_bare(&bare_repo, &quire.repos_dir().join("retired.git"))?;
+        quire.repo("retired.git")?.set_archived(true)?;
 
         let mut db = quire::db::open(&quire.db_path())
             .into_diagnostic()
@@ -206,6 +202,20 @@ impl Seeder {
 
         Ok(())
     }
+}
+
+fn clone_bare(src: &std::path::Path, dest: &std::path::Path) -> Result<()> {
+    let status = std::process::Command::new("git")
+        .args(["clone", "--bare"])
+        .arg(src)
+        .arg(dest)
+        .status()
+        .into_diagnostic()
+        .context("failed to run git clone")?;
+    if !status.success() {
+        miette::bail!("git clone --bare failed with {status}");
+    }
+    Ok(())
 }
 
 fn build_runs() -> Vec<SeedRun> {
