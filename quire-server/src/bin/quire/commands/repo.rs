@@ -36,12 +36,33 @@ pub async fn new(quire: &Quire, raw: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn list(quire: &Quire) -> Result<()> {
-    for repo in quire.repos()? {
-        if repo.is_archived()? {
-            println!("{} (archived)", repo.name());
+#[derive(serde::Serialize)]
+struct ListedRepo {
+    name: String,
+    archived: bool,
+}
+
+pub async fn list(quire: &Quire, json: bool) -> Result<()> {
+    let repos = quire
+        .repos()?
+        .map(|repo| {
+            Ok(ListedRepo {
+                archived: repo.is_archived()?,
+                name: repo.name().to_owned(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    if json {
+        println!("{}", serde_json::to_string(&repos).into_diagnostic()?);
+        return Ok(());
+    }
+
+    for repo in repos {
+        if repo.archived {
+            println!("{} (archived)", repo.name);
         } else {
-            println!("{}", repo.name());
+            println!("{}", repo.name);
         }
     }
     Ok(())
