@@ -208,6 +208,8 @@ sequenceDiagram
     end
 ```
 
+If the repo is archived, `trigger` logs and returns before the loop, so no run is created.
+
 Two things in `CI.md` that the code does *not* yet implement at this layer (both are decided targets in [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md)):
 
 * **Queue + Notify wakeup.** `CI.md` describes a separate runner task pulled from a SQLite queue via `tokio::sync::Notify`. Today `ci::trigger` is called **synchronously** on the listener's tokio task — one push at a time, no queue, no separate runner. Max-concurrency-1 falls out of this trivially, but it isn't the architecture in `CI.md`.

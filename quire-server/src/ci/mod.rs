@@ -123,6 +123,24 @@ pub fn trigger(quire: &crate::Quire, event: &PushEvent) {
         }
     };
 
+    // Pushes to archived repos are rejected at `quire exec`; this catches
+    // pushes made directly on the host.
+    match repo.is_archived() {
+        Ok(false) => {}
+        Ok(true) => {
+            tracing::info!(repo = %event.repo, "repo is archived, skipping CI");
+            return;
+        }
+        Err(error) => {
+            tracing::error!(
+                repo = %event.repo,
+                error = &error as &(dyn std::error::Error + 'static),
+                "CI: reading archived flag failed",
+            );
+            return;
+        }
+    }
+
     let config = &quire.config;
 
     let sentry_dsn = config.sentry.as_ref().and_then(|s| match s.dsn.reveal() {
@@ -663,6 +681,23 @@ exit 0
         );
 
         trigger(&quire, &event);
+    }
+
+    #[test]
+    fn trigger_skips_archived_repo() {
+        let source = r#"(local ci (require :quire.ci))
+(ci.job :build [:quire/push] (fn [] nil))"#;
+        let (_dir, quire, name) = bare_repo_with_ci(source);
+        let repo = quire.repo(&name).expect("repo");
+        repo.set_archived(true).expect("archive");
+
+        trigger(&quire, &push_event(&name, &head_sha(&repo)));
+
+        let conn = crate::db::open(&quire.db_path()).expect("db");
+        let runs: i64 = conn
+            .query_row("SELECT COUNT(*) FROM runs", [], |row| row.get(0))
+            .expect("count runs");
+        assert_eq!(runs, 0, "archived repo should not create CI runs");
     }
 
     #[test]

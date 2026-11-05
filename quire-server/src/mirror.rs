@@ -64,6 +64,23 @@ pub fn trigger(quire: &Quire, event: &PushEvent) {
             return;
         }
     };
+    // Pushes to archived repos are rejected at `quire exec`; this catches
+    // pushes made directly on the host.
+    match repo.is_archived() {
+        Ok(false) => {}
+        Ok(true) => {
+            tracing::info!(repo = %event.repo, "repo is archived, skipping mirror");
+            return;
+        }
+        Err(error) => {
+            tracing::error!(
+                repo = %event.repo,
+                error = &error as &(dyn std::error::Error + 'static),
+                "mirror: reading archived flag failed",
+            );
+            return;
+        }
+    }
     for push_ref in event.updated_refs() {
         let mirror = match Mirror::new(quire, &repo, push_ref) {
             Ok(mirror) => mirror,
@@ -107,6 +124,9 @@ pub fn push_ref(
     ref_name: &str,
 ) -> Result<PushOutcome, crate::Error> {
     let repo = quire.repo(repo_name)?;
+    if repo.is_archived()? {
+        return Err(crate::Error::Archived(repo_name.to_owned()));
+    }
 
     let sha = resolve_ref(&repo, ref_name)?.ok_or_else(|| crate::Error::RefNotFound {
         repo: repo_name.to_owned(),
@@ -309,6 +329,97 @@ mod tests {
         );
 
         (dir, quire, name.to_string())
+    }
+
+    /// A repo whose config mirrors to a local bare repo, which `git push`
+    /// accepts like any remote. The tempdirs must outlive the test.
+    struct LocalMirror {
+        _dirs: (tempfile::TempDir, tempfile::TempDir),
+        quire: Quire,
+        name: String,
+        mirror: std::path::PathBuf,
+    }
+
+    fn quire_with_local_mirror() -> LocalMirror {
+        let mirror_dir = tempfile::tempdir().expect("mirror dir");
+        let mirror = mirror_dir.path().join("mirror.git");
+        git_in(
+            Path::new("/"),
+            &[
+                "init",
+                "--bare",
+                "-q",
+                "-b",
+                "main",
+                &mirror.to_string_lossy(),
+            ],
+        );
+
+        let config = format!(r#"{{:mirrors {{"{}" :tok}}}}"#, mirror.display());
+        let (dir, _, name) = quire_with_repo(Some(&config));
+        fs_err::write(dir.path().join("config.fnl"), r#"{:secrets {:tok "x"}}"#)
+            .expect("write global config");
+        let quire = Quire::load(dir.path().to_path_buf()).expect("reload");
+
+        LocalMirror {
+            _dirs: (dir, mirror_dir),
+            quire,
+            name,
+            mirror,
+        }
+    }
+
+    fn has_main(bare: &Path) -> bool {
+        std::process::Command::new("git")
+            .args(["rev-parse", "--verify", "--quiet", "refs/heads/main"])
+            .current_dir(bare)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("rev-parse")
+            .success()
+    }
+
+    fn push_event(quire: &Quire, name: &str) -> PushEvent {
+        let repo = quire.repo(name).expect("repo");
+        let sha = resolve_ref(&repo, "refs/heads/main")
+            .expect("resolve")
+            .expect("main exists");
+        PushEvent::new(
+            name.to_owned(),
+            vec![PushRef {
+                old_sha: "0000000000000000000000000000000000000000".to_owned(),
+                new_sha: sha,
+                ref_name: "refs/heads/main".to_owned(),
+            }],
+        )
+    }
+
+    #[test]
+    fn trigger_pushes_to_local_mirror() {
+        let m = quire_with_local_mirror();
+        trigger(&m.quire, &push_event(&m.quire, &m.name));
+        assert!(has_main(&m.mirror), "unarchived repo should mirror");
+    }
+
+    #[test]
+    fn trigger_skips_archived_repo() {
+        let m = quire_with_local_mirror();
+        let repo = m.quire.repo(&m.name).expect("repo");
+        repo.set_archived(true).expect("archive");
+
+        trigger(&m.quire, &push_event(&m.quire, &m.name));
+        assert!(!has_main(&m.mirror), "archived repo should not mirror");
+    }
+
+    #[test]
+    fn push_ref_rejects_archived_repo() {
+        let m = quire_with_local_mirror();
+        let repo = m.quire.repo(&m.name).expect("repo");
+        repo.set_archived(true).expect("archive");
+
+        let err = push_ref(&m.quire, &m.name, "refs/heads/main").expect_err("should error");
+        assert!(matches!(err, crate::Error::Archived(_)), "{err:?}");
+        assert!(!has_main(&m.mirror), "archived repo should not mirror");
     }
 
     #[test]

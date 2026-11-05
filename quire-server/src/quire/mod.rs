@@ -188,7 +188,7 @@ impl Repo {
         cmd
     }
 
-    /// Whether the repo is archived, which makes it read-only.
+    /// Whether the repo is archived: read-only, with CI and mirroring off.
     ///
     /// Stored in the bare repo's own git config so the flag lives and dies
     /// with the repo directory. Addressed as `--file config` rather than

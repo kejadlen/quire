@@ -18,6 +18,10 @@ pub enum Error {
     #[error("ref not found in {repo}: {ref_name}")]
     RefNotFound { repo: String, ref_name: String },
 
+    #[error("repository is archived: {0}")]
+    #[diagnostic(help("run `quire repo unarchive {0}` first"))]
+    Archived(String),
+
     #[error("git config {key} failed in {repo}: {stderr}")]
     GitConfig {
         repo: String,
