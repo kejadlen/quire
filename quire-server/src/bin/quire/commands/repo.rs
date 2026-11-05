@@ -38,7 +38,11 @@ pub async fn new(quire: &Quire, raw: &str) -> Result<()> {
 
 pub async fn list(quire: &Quire) -> Result<()> {
     for repo in quire.repos()? {
-        println!("{}", repo.name());
+        if repo.is_archived()? {
+            println!("{} (archived)", repo.name());
+        } else {
+            println!("{}", repo.name());
+        }
     }
     Ok(())
 }
