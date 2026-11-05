@@ -258,6 +258,80 @@ mod tests {
         );
     }
 
+    async fn get_html(env: &TestEnv, uri: &str) -> String {
+        let resp = env
+            .app()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("read body");
+        String::from_utf8_lossy(&body).into_owned()
+    }
+
+    fn archive_example(env: &TestEnv) {
+        env.quire
+            .repo("example.git")
+            .expect("repo")
+            .set_archived(true)
+            .expect("archive");
+    }
+
+    #[tokio::test]
+    async fn repo_home_shows_archived_badge() {
+        let env = TestEnv::new();
+        env.populate_repo("README.md", "# example\n");
+        archive_example(&env);
+
+        let html = get_html(&env, "/example").await;
+        assert!(html.contains(r#"class="archived-badge""#), "badge missing");
+    }
+
+    #[tokio::test]
+    async fn repo_home_omits_badge_when_not_archived() {
+        let env = TestEnv::new();
+        env.populate_repo("README.md", "# example\n");
+
+        let html = get_html(&env, "/example").await;
+        assert!(
+            !html.contains(r#"class="archived-badge""#),
+            "badge rendered"
+        );
+    }
+
+    #[tokio::test]
+    async fn repo_list_moves_archived_repos_to_own_section() {
+        let env = TestEnv::new();
+        env.populate_repo("README.md", "# example\n");
+        archive_example(&env);
+
+        let html = get_html(&env, "/").await;
+        let heading = html
+            .find(">Archived</h2>")
+            .expect("archived section missing");
+        let link = html.find(r#"href="/example""#).expect("repo link missing");
+        assert!(link > heading, "archived repo listed above the section");
+        assert!(
+            !html.contains("no repositories yet"),
+            "empty state rendered"
+        );
+    }
+
+    #[tokio::test]
+    async fn repo_list_omits_archived_section_when_none_archived() {
+        let env = TestEnv::new();
+        env.populate_repo("README.md", "# example\n");
+
+        let html = get_html(&env, "/").await;
+        assert!(html.contains(r#"href="/example""#), "repo link missing");
+        assert!(
+            !html.contains(">Archived</h2>"),
+            "archived section rendered"
+        );
+    }
+
     #[tokio::test]
     async fn repo_home_hides_mirrors_block_without_config() {
         let env = TestEnv::new();

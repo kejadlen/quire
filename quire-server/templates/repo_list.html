@@ -34,8 +34,22 @@
     </a>
     {% endfor %}
   </div>
-  {% else %}
+  {% else if archived.is_empty() %}
   <p class="repo-list-empty">no repositories yet</p>
+  {% endif %}
+
+  {% if !archived.is_empty() %}
+  <h2 class="repo-list-subheading">Archived</h2>
+  <div class="repo-list repo-list--archived">
+    {% for r in archived %}
+    <a class="repo-list-item" href="/{{ r.name }}">
+      <span class="repo-list-name">{{ r.name }}</span>
+      {% if let Some(desc) = r.description %}
+      <span class="repo-list-desc">{{ desc }}</span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
   {% endif %}
 </div>
 

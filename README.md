@@ -43,8 +43,8 @@ invoked the same way via SSH.
 
 To retire a repo without deleting it, run `quire repo archive foo.git`. An
 archived repo rejects pushes and skips CI and mirroring, but can still be
-cloned and fetched.
-`quire repo unarchive foo.git` reverses it.
+cloned and fetched. The web UI badges it and lists it in a separate section at the
+bottom of the home page. `quire repo unarchive foo.git` reverses it.
 
 ## Design principles
 

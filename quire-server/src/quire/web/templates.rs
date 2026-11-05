@@ -317,6 +317,7 @@ impl DetailShEvent {
 #[template(path = "repo_list.html")]
 pub struct RepoListTemplate {
     pub repos: Vec<ListedRepo>,
+    pub archived: Vec<ListedRepo>,
 }
 
 impl RepoListTemplate {
@@ -328,6 +329,7 @@ impl RepoListTemplate {
 pub struct ListedRepo {
     pub name: String,
     pub description: Option<String>,
+    pub archived: bool,
 }
 
 // ── Repo Home ──────────────────────────────────────────────────────
@@ -344,6 +346,7 @@ pub struct RepoHomeTemplate {
     pub sections: Vec<SectionLink>,
     pub clone_host: String,
     pub mirrors: Vec<MirrorLink>,
+    pub archived: bool,
 }
 
 impl RepoHomeTemplate {

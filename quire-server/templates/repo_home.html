@@ -11,6 +11,9 @@
 {# ── Section nav + position token ───────────────────────────── #}
 <nav class="repo-section-nav">
   {% include "_repo_section_nav.html" %}
+  {% if archived %}
+  <span class="archived-badge" title="read-only: pushes are rejected, CI and mirroring are off">archived</span>
+  {% endif %}
   {% if let Some(h) = head %}
   <span class="repo-position">
     <span class="bookmark-glyph">※</span>
