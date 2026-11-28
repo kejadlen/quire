@@ -124,6 +124,7 @@ async fn main() -> Result<()> {
         .with_type::<quire::db::MigrationError>()
         .with_type::<quire_core::fennel::FennelError>();
     let _guard = telemetry::init_telemetry(
+        "quire",
         miette_layer,
         FmtMode::AutoJson,
         quire.config.sentry.as_ref(),
