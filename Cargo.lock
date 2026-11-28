@@ -2706,7 +2706,6 @@ dependencies = [
  "petgraph",
  "regex",
  "sentry",
- "sentry-opentelemetry",
  "sentry-tracing",
  "serde",
  "serde_ignored",
@@ -3224,17 +3223,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0a5bd325059b70b21ca6e42b0f2409821272dddc1cf37923de37269af55389b5"
 dependencies = [
  "findshlibs",
- "sentry-core",
-]
-
-[[package]]
-name = "sentry-opentelemetry"
-version = "0.49.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96fb7dbd2ea20367afeecaf291ba48563e3ab05e73de74caa0f0cb1b37cfbe48"
-dependencies = [
- "opentelemetry",
- "opentelemetry_sdk",
  "sentry-core",
 ]
 

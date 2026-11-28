@@ -22,6 +22,12 @@ Note: multi-word key names use hyphens, not underscores (kebab-case).
 Mirror push tokens live in `:secrets`. Each per-repo mirror target names
 the secret holding its token (see [Per-repo config](#per-repo-config)).
 
+## Tracing
+
+Sentry receives errors only, not performance traces. An event raised inside a
+span carries that span's OpenTelemetry trace id, and `quire-ci` continues the
+trace of the server run that started it. Spans are not exported anywhere.
+
 Minimal (no Sentry, no secrets):
 
 ```fennel
