@@ -4,6 +4,12 @@ use std::sync::Arc;
 
 use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::registry::Registry;
+
+/// The level traces and Sentry see. `QUIRE_LOG` only sets what is written to
+/// stderr, so that quieting the logs does not also drop spans or error reports.
+const TELEMETRY_LEVEL: LevelFilter = LevelFilter::INFO;
 
 /// Errors that can occur during telemetry initialization.
 #[derive(Debug, thiserror::Error, miette::Diagnostic)]
@@ -68,7 +74,6 @@ type RenderFn = Box<dyn (Fn(&(dyn std::error::Error + 'static)) -> Option<String
 ///     .with(miette_layer)              // fires first — sets thread-local
 ///     .with(sentry_tracing::layer())   // fires next — capture_event reads it
 ///     .with(fmt_layer)
-///     .with(filter)
 ///     .init();
 /// ```
 pub struct MietteLayer {
@@ -283,6 +288,29 @@ fn tracer_provider(
     Ok(builder.build())
 }
 
+/// Assemble the subscriber, filtering each layer on its own: stderr output by
+/// `log_filter`, tracing and error reporting at [`TELEMETRY_LEVEL`].
+fn subscriber(
+    log_filter: EnvFilter,
+    fmt_layer: Box<dyn Layer<Registry> + Send + Sync>,
+    miette_layer: MietteLayer,
+    tracer: opentelemetry_sdk::trace::SdkTracer,
+) -> impl tracing::Subscriber + Send + Sync {
+    tracing_subscriber::registry()
+        .with(fmt_layer.with_filter(log_filter))
+        .with(miette_layer.with_filter(TELEMETRY_LEVEL))
+        .with(
+            sentry_tracing::layer()
+                .span_filter(|_| false)
+                .with_filter(TELEMETRY_LEVEL),
+        )
+        .with(
+            tracing_opentelemetry::layer()
+                .with_tracer(tracer)
+                .with_filter(TELEMETRY_LEVEL),
+        )
+}
+
 /// Initialize both tracing and Sentry.
 ///
 /// Sets up the global tracing subscriber (OTEL + stderr fmt) and, if a
@@ -317,13 +345,7 @@ pub fn init_telemetry(
     );
     opentelemetry::global::set_tracer_provider(provider.clone());
 
-    tracing_subscriber::registry()
-        .with(miette_layer)
-        .with(sentry_tracing::layer().span_filter(|_| false))
-        .with(tracing_opentelemetry::layer().with_tracer(tracer))
-        .with(fmt_layer)
-        .with(filter)
-        .init();
+    subscriber(filter, fmt_layer, miette_layer, tracer).init();
 
     let sentry = match sentry_config {
         Some(config) => {
@@ -426,6 +448,49 @@ mod tests {
     fn before_send_adds_no_trace_context_outside_a_span() {
         let event = before_send(Default::default()).expect("the event is kept");
         assert!(!event.contexts.contains_key("trace"));
+    }
+
+    #[test]
+    fn log_filter_does_not_gate_traces_or_error_reports() {
+        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+
+        let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+        let miette = MietteLayer::new().with_type::<TestDiag>();
+        let subscriber = subscriber(
+            EnvFilter::new("off"),
+            tracing_subscriber::fmt::layer().with_test_writer().boxed(),
+            miette,
+            provider.tracer("test"),
+        );
+        let options = sentry_client_options("test");
+
+        let mut trace_id = None;
+        let events = tracing::subscriber::with_default(subscriber, || {
+            sentry::test::with_captured_events_options(
+                || {
+                    let span = tracing::info_span!("work");
+                    let _entered = span.enter();
+                    trace_id = Some(span.context().span().span_context().trace_id());
+
+                    let err = TestDiag {
+                        help: "try again".into(),
+                    };
+                    tracing::error!(error = &err as &(dyn std::error::Error + 'static), "failed");
+                },
+                options,
+            )
+        });
+
+        let trace_id = trace_id.expect("the span was entered");
+        assert_ne!(trace_id, opentelemetry::trace::TraceId::INVALID);
+        let [event] = events.as_slice() else {
+            panic!("expected one event: {events:?}");
+        };
+        assert!(event.extra.contains_key("diagnostic"), "{:?}", event.extra);
+        let Some(sentry::protocol::Context::Trace(trace)) = event.contexts.get("trace") else {
+            panic!("no trace context: {:?}", event.contexts);
+        };
+        assert_eq!(trace.trace_id.to_string(), trace_id.to_string());
     }
 
     /// Regression test: tracing_subscriber dispatches `on_event` inner-first,

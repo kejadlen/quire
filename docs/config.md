@@ -31,6 +31,10 @@ OpenTelemetry environment variables rather than the config file. Set
 `OTEL_EXPORTER_OTLP_ENDPOINT` (the base URL) to enable export; `quire-ci`
 inherits it from `quire`. TLS trusts the system certificate store.
 
+`QUIRE_LOG` sets what is written to stderr, as a `tracing` filter; unset, only
+errors are logged. It does not affect traces or Sentry, which see spans and
+events at `info` and above.
+
 An event raised inside a span carries that span's OpenTelemetry trace id, and
 `quire-ci` continues the trace of the server run that started it.
 
