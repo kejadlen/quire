@@ -2789,6 +2789,7 @@ version = "0.1.0"
 dependencies = [
  "fs-err",
  "jiff",
+ "log",
  "miette",
  "mlua",
  "opentelemetry",
@@ -2804,6 +2805,7 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "tracing",
+ "tracing-log",
  "tracing-opentelemetry",
  "tracing-subscriber",
 ]
