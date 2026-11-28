@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use tracing_subscriber::EnvFilter;
-use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::registry::Registry;
 
 /// The level traces and Sentry see. `QUIRE_LOG` only sets what is written to
@@ -288,6 +288,16 @@ fn tracer_provider(
     Ok(builder.build())
 }
 
+/// What Sentry sees: everything at [`TELEMETRY_LEVEL`], except the certificate
+/// verifier. It logs an error for every connection attempt whose certificate it
+/// rejects, on top of the error from whatever made the request, so a trace
+/// endpoint with an untrusted certificate would report several events per export.
+fn sentry_filter() -> Targets {
+    Targets::new()
+        .with_default(TELEMETRY_LEVEL)
+        .with_target("rustls_platform_verifier", LevelFilter::OFF)
+}
+
 /// Assemble the subscriber, filtering each layer on its own: stderr output by
 /// `log_filter`, tracing and error reporting at [`TELEMETRY_LEVEL`].
 fn subscriber(
@@ -302,7 +312,7 @@ fn subscriber(
         .with(
             sentry_tracing::layer()
                 .span_filter(|_| false)
-                .with_filter(TELEMETRY_LEVEL),
+                .with_filter(sentry_filter()),
         )
         .with(
             tracing_opentelemetry::layer()
@@ -491,6 +501,39 @@ mod tests {
             panic!("no trace context: {:?}", event.contexts);
         };
         assert_eq!(trace.trace_id.to_string(), trace_id.to_string());
+    }
+
+    #[test]
+    fn certificate_verifier_errors_are_not_reported() {
+        let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+        let subscriber = subscriber(
+            EnvFilter::new("off"),
+            tracing_subscriber::fmt::layer().with_test_writer().boxed(),
+            MietteLayer::new(),
+            provider.tracer("test"),
+        );
+
+        // The verifier logs through the `log` crate, so go through the bridge.
+        let log_error = |target: &str| {
+            tracing_log::format_trace(
+                &log::Record::builder()
+                    .target(target)
+                    .level(log::Level::Error)
+                    .args(format_args!("logged by {target}"))
+                    .build(),
+            )
+            .expect("the record is dispatched");
+        };
+        let events = tracing::subscriber::with_default(subscriber, || {
+            sentry::test::with_captured_events(|| {
+                log_error("rustls_platform_verifier::verification::others");
+                log_error("another_crate");
+                tracing::error!("export failed");
+            })
+        });
+
+        let messages: Vec<_> = events.iter().filter_map(|e| e.message.as_deref()).collect();
+        assert_eq!(messages, ["logged by another_crate", "export failed"]);
     }
 
     /// Regression test: tracing_subscriber dispatches `on_event` inner-first,
