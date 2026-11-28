@@ -13,6 +13,7 @@ use quire::event::PushEvent;
 use quire::mirror;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
 use sentry::{Hub, SentryFutureExt};
+use tokio::signal::unix::{SignalKind, signal};
 use tower_http::trace::TraceLayer;
 use tracing::info_span;
 
@@ -55,6 +56,18 @@ pub async fn run(quire: &Quire, web_routes: axum::Router) -> Result<()> {
     }
     drop(db);
 
+    // Registered before serving so that a stop request returns from `run`,
+    // which lets the telemetry guard flush. As a container's PID 1, quire
+    // would otherwise ignore SIGTERM until it was killed.
+    let mut sigterm = signal(SignalKind::terminate()).into_diagnostic()?;
+    let shutdown = async move {
+        tokio::select! {
+            _ = sigterm.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        tracing::info!("shutting down");
+    };
+
     let app = with_layers(
         Router::new()
             .route("/health", get(health))
@@ -72,7 +85,10 @@ pub async fn run(quire: &Quire, web_routes: axum::Router) -> Result<()> {
         tokio::spawn(event_listener(listener, quire_handle).bind_hub(isolated_hub()));
 
     // Run HTTP server. When it finishes, abort the event listener.
-    let result = axum::serve(tcp_listener, app).await.into_diagnostic();
+    let result = axum::serve(tcp_listener, app)
+        .with_graceful_shutdown(shutdown)
+        .await
+        .into_diagnostic();
     event_handle.abort();
     // Clean up socket on shutdown.
     let _ = fs_err::remove_file(&socket_path);
