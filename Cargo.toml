@@ -19,6 +19,7 @@ sentry = { version = "*", features = ["backtrace", "contexts", "debug-images", "
 sentry-tracing = { version = "*", features = ["backtrace"] }
 opentelemetry = "*"
 opentelemetry_sdk = "*"
+opentelemetry-otlp = { version = "*", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client", "reqwest-rustls", "internal-logs"] }
 tracing-opentelemetry = "*"
 serde = { version = "*", features = ["derive"] }
 serde_ignored = "*"

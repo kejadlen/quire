@@ -12,6 +12,7 @@ petgraph = { workspace = true }
 regex = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
+opentelemetry-otlp = { workspace = true }
 sentry = { workspace = true }
 sentry-tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }

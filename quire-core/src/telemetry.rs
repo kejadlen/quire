@@ -13,6 +13,9 @@ pub enum Error {
 
     #[error(transparent)]
     Secret(#[from] crate::secret::Error),
+
+    #[error("failed to build the OTLP trace exporter")]
+    Exporter(#[from] opentelemetry_otlp::ExporterBuildError),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -162,7 +165,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for MietteLayer {
 
 /// Sentry `before_send` hook: attaches the thread-local miette rendering to
 /// `extra["diagnostic"]`, and the current OpenTelemetry trace and span ids to
-/// the event's trace context, so events from one trace can be tied together.
+/// the event's trace context, so an error can be looked up in the trace store.
 ///
 /// Install at Sentry init time:
 ///
@@ -230,19 +233,63 @@ pub fn sentry_client_options(release: &'static str) -> sentry::ClientOptions {
     options
 }
 
-/// Returned by `init_telemetry`; dropping it flushes Sentry events.
-#[allow(dead_code)]
+/// Returned by `init_telemetry`; flushes traces and Sentry events on drop.
 pub struct TelemetryGuard {
     provider: opentelemetry_sdk::trace::SdkTracerProvider,
-    sentry: Option<sentry::ClientInitGuard>,
+    /// Dropped after [`Drop::drop`] runs, flushing events to Sentry.
+    _sentry: Option<sentry::ClientInitGuard>,
+}
+
+impl Drop for TelemetryGuard {
+    fn drop(&mut self) {
+        // The global provider and the tracing layer hold clones, so dropping
+        // this handle alone would not flush buffered spans.
+        if let Err(error) = self.provider.shutdown() {
+            tracing::warn!(%error, "failed to flush traces");
+        }
+    }
+}
+
+/// Whether the standard OTLP environment variables name somewhere to send
+/// traces. Without one the exporter would default to localhost.
+fn trace_export_configured() -> bool {
+    [
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+    ]
+    .iter()
+    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+/// Build the tracer provider. Spans are exported over OTLP/HTTP when an
+/// endpoint is configured; either way they get ids, so trace context still
+/// propagates and Sentry events still carry a trace id.
+fn tracer_provider(
+    service_name: &'static str,
+    release: &'static str,
+) -> Result<opentelemetry_sdk::trace::SdkTracerProvider> {
+    let resource = opentelemetry_sdk::Resource::builder()
+        .with_service_name(service_name)
+        .with_attribute(opentelemetry::KeyValue::new("service.version", release))
+        .build();
+    let mut builder =
+        opentelemetry_sdk::trace::SdkTracerProvider::builder().with_resource(resource);
+    if trace_export_configured() {
+        let exporter = opentelemetry_otlp::SpanExporter::builder()
+            .with_http()
+            .build()?;
+        builder = builder.with_batch_exporter(exporter);
+    }
+    Ok(builder.build())
 }
 
 /// Initialize both tracing and Sentry.
 ///
 /// Sets up the global tracing subscriber (OTEL + stderr fmt) and, if a
 /// Sentry config is provided, initializes the Sentry client. Sentry receives
-/// errors only.
+/// errors only; spans go to the OTLP endpoint.
 pub fn init_telemetry(
+    service_name: &'static str,
     miette_layer: MietteLayer,
     fmt_mode: FmtMode,
     sentry_config: Option<&SentryConfig>,
@@ -250,9 +297,7 @@ pub fn init_telemetry(
 ) -> Result<TelemetryGuard> {
     // Build the tracing subscriber first (same as init_tracing).
     let filter = EnvFilter::builder().with_env_var("QUIRE_LOG").from_env()?;
-    // No exporter: spans get ids, which is enough to propagate trace context
-    // and to stamp it on Sentry events.
-    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let provider = tracer_provider(service_name, release)?;
     let tracer = provider.tracer("quire");
 
     let layer = tracing_subscriber::fmt::layer().with_writer(std::io::stderr);
@@ -288,7 +333,10 @@ pub fn init_telemetry(
         None => None,
     };
 
-    Ok(TelemetryGuard { provider, sentry })
+    Ok(TelemetryGuard {
+        provider,
+        _sentry: sentry,
+    })
 }
 
 #[cfg(test)]

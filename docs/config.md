@@ -24,9 +24,15 @@ the secret holding its token (see [Per-repo config](#per-repo-config)).
 
 ## Tracing
 
-Sentry receives errors only, not performance traces. An event raised inside a
-span carries that span's OpenTelemetry trace id, and `quire-ci` continues the
-trace of the server run that started it. Spans are not exported anywhere.
+Sentry receives errors only, not performance traces. Traces from `quire` and
+`quire-ci` are exported over OTLP/HTTP, configured by the standard
+OpenTelemetry environment variables rather than the config file. Set
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (the full URL) or
+`OTEL_EXPORTER_OTLP_ENDPOINT` (the base URL) to enable export; `quire-ci`
+inherits it from `quire`. TLS trusts the system certificate store.
+
+An event raised inside a span carries that span's OpenTelemetry trace id, and
+`quire-ci` continues the trace of the server run that started it.
 
 Minimal (no Sentry, no secrets):
 

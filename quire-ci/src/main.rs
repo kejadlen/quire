@@ -202,7 +202,10 @@ fn main() -> Result<()> {
             // for them. The layer stays installed in case future ops
             // errors want to register types.
             let miette_layer = MietteLayer::new();
-            let _guard = telemetry::init_telemetry(miette_layer, FmtMode::Plain, None, VERSION)?;
+            // _guard must be declared AFTER _sentry so it drops BEFORE it:
+            // a failure to flush traces can then still reach Sentry.
+            let _guard =
+                telemetry::init_telemetry("quire-ci", miette_layer, FmtMode::Plain, None, VERSION)?;
 
             let Some(git_dir) = git_dir else {
                 bail!("--git-dir is required");
