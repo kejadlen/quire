@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io::IsTerminal;
 use std::sync::Arc;
 
-use opentelemetry::trace::TracerProvider as _;
+use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use tracing_subscriber::EnvFilter;
 
 /// Errors that can occur during telemetry initialization.
@@ -160,8 +160,9 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for MietteLayer {
     }
 }
 
-/// Sentry `before_send` hook: reads the thread-local miette rendering and
-/// attaches it to `extra["diagnostic"]` before the event is sent.
+/// Sentry `before_send` hook: attaches the thread-local miette rendering to
+/// `extra["diagnostic"]`, and the current OpenTelemetry trace and span ids to
+/// the event's trace context, so events from one trace can be tied together.
 ///
 /// Install at Sentry init time:
 ///
@@ -182,7 +183,25 @@ pub fn before_send(
             .extra
             .insert("diagnostic".into(), serde_json::Value::String(rendered));
     }
+    attach_trace_context(&mut event);
     Some(event)
+}
+
+/// Replace Sentry's own trace context with the active OpenTelemetry span's.
+/// Leaves the event alone when no span is active.
+fn attach_trace_context(event: &mut sentry::protocol::Event<'static>) {
+    let context = opentelemetry::Context::current();
+    let span = context.span();
+    let span_context = span.span_context();
+    if !span_context.is_valid() {
+        return;
+    }
+    let trace = sentry::protocol::TraceContext {
+        trace_id: span_context.trace_id().to_bytes().into(),
+        span_id: span_context.span_id().to_bytes().into(),
+        ..Default::default()
+    };
+    event.contexts.insert("trace".into(), trace.into());
 }
 
 /// How the stderr fmt layer formats events.
@@ -211,11 +230,7 @@ pub fn sentry_client_options(release: &'static str) -> sentry::ClientOptions {
     options
 }
 
-/// Returned by `init_telemetry`; shuts down both tracing and Sentry on drop.
-///
-/// Field order matters: `provider` is dropped first (flushing OTEL spans
-/// through the Sentry client), then `sentry` is dropped (flushing events
-/// to the Sentry server).
+/// Returned by `init_telemetry`; dropping it flushes Sentry events.
 #[allow(dead_code)]
 pub struct TelemetryGuard {
     provider: opentelemetry_sdk::trace::SdkTracerProvider,
@@ -225,7 +240,8 @@ pub struct TelemetryGuard {
 /// Initialize both tracing and Sentry.
 ///
 /// Sets up the global tracing subscriber (OTEL + stderr fmt) and, if a
-/// Sentry config is provided, initializes the Sentry client.
+/// Sentry config is provided, initializes the Sentry client. Sentry receives
+/// errors only.
 pub fn init_telemetry(
     miette_layer: MietteLayer,
     fmt_mode: FmtMode,
@@ -234,9 +250,9 @@ pub fn init_telemetry(
 ) -> Result<TelemetryGuard> {
     // Build the tracing subscriber first (same as init_tracing).
     let filter = EnvFilter::builder().with_env_var("QUIRE_LOG").from_env()?;
-    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
-        .with_span_processor(sentry_opentelemetry::SentrySpanProcessor::new())
-        .build();
+    // No exporter: spans get ids, which is enough to propagate trace context
+    // and to stamp it on Sentry events.
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
     let tracer = provider.tracer("quire");
 
     let layer = tracing_subscriber::fmt::layer().with_writer(std::io::stderr);
@@ -258,7 +274,7 @@ pub fn init_telemetry(
 
     tracing_subscriber::registry()
         .with(miette_layer)
-        .with(sentry_tracing::layer())
+        .with(sentry_tracing::layer().span_filter(|_| false))
         .with(tracing_opentelemetry::layer().with_tracer(tracer))
         .with(fmt_layer)
         .with(filter)
@@ -332,6 +348,36 @@ mod tests {
             .flat_map(|s| &s.frames)
             .count();
         assert!(frames > 0, "event has no stack frames: {event:?}");
+    }
+
+    #[test]
+    fn before_send_attaches_the_active_trace_context() {
+        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+
+        let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+        let subscriber = tracing_subscriber::registry()
+            .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("work");
+            let _entered = span.enter();
+
+            let event = before_send(Default::default()).expect("the event is kept");
+
+            let Some(sentry::protocol::Context::Trace(trace)) = event.contexts.get("trace") else {
+                panic!("no trace context: {:?}", event.contexts);
+            };
+            let context = span.context();
+            let expected = context.span().span_context().clone();
+            assert_eq!(trace.trace_id.to_string(), expected.trace_id().to_string());
+            assert_eq!(trace.span_id.to_string(), expected.span_id().to_string());
+        });
+    }
+
+    #[test]
+    fn before_send_adds_no_trace_context_outside_a_span() {
+        let event = before_send(Default::default()).expect("the event is kept");
+        assert!(!event.contexts.contains_key("trace"));
     }
 
     /// Regression test: tracing_subscriber dispatches `on_event` inner-first,

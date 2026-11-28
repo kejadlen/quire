@@ -13,7 +13,6 @@ regex = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }
 sentry = { workspace = true }
-sentry-opentelemetry = { workspace = true }
 sentry-tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 serde = { workspace = true }

@@ -19,7 +19,6 @@ sentry = { version = "*", features = ["backtrace", "contexts", "debug-images", "
 sentry-tracing = { version = "*", features = ["backtrace"] }
 opentelemetry = "*"
 opentelemetry_sdk = "*"
-sentry-opentelemetry = "*"
 tracing-opentelemetry = "*"
 serde = { version = "*", features = ["derive"] }
 serde_ignored = "*"
