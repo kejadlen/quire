@@ -162,7 +162,14 @@ async fn handle_event_connection(mut stream: tokio::net::UnixStream, quire: Quir
         return;
     }
 
-    mirror::trigger(&quire, &event);
+    // A mirror push blocks on git, so it must not occupy an async worker thread.
+    let dispatched = tokio::task::spawn_blocking(move || mirror::trigger(&quire, &event));
+    if let Err(e) = dispatched.await {
+        tracing::error!(
+            error = &e as &(dyn std::error::Error + 'static),
+            "event dispatch task failed"
+        );
+    }
 }
 
 #[cfg(test)]
