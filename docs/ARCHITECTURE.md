@@ -66,6 +66,8 @@ No SSH config or host keys in this volume — those live on the host. The contai
 
 `docker compose down && up` loses nothing in the volume. Host identity (ssh host keys, reverse-proxy certs and state) persists on the host.
 
+On SIGTERM or Ctrl-C, `quire serve` stops accepting HTTP connections, finishes in-flight requests, and exits, which flushes buffered Sentry events. It handles SIGTERM itself because it runs as the container's PID 1.
+
 ## Host configuration
 
 The container expects a specific host setup: an sshd `Match User git` block dispatching into the container, a reverse proxy terminating TLS and injecting `Remote-User`, and a container start command that mounts the volume and publishes the HTTP port to loopback only. Reference configs and setup steps live in [`host/`](./host/README.md), version-controlled with the code rather than pretending to be handled by the container. This is a real cost — more moving parts than "one container does everything" — but it's the honest shape of the problem.
