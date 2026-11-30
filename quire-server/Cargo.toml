@@ -43,7 +43,7 @@ rand = "*"
 rusqlite = { version = "*", features = ["bundled"] }
 rusqlite_migration = "*"
 serde_rusqlite = "*"
-sentry = { workspace = true }
+sentry = { workspace = true, features = ["tower-http"] }
 serde_yaml_ng = "*"
 shell-words = "*"
 tokio = { workspace = true, features = ["full"] }
@@ -56,4 +56,7 @@ assert_cmd = "*"
 hegeltest = "*"
 http-body-util = "*"
 predicates = "*"
+sentry = { workspace = true, features = ["test"] }
+sentry-tracing = { workspace = true }
 tower = { version = "*", features = ["util"] }
+tracing-subscriber = { workspace = true }

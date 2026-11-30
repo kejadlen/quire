@@ -12,6 +12,8 @@ use quire::Quire;
 use quire::ci;
 use quire::event::PushEvent;
 use quire::mirror;
+use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
+use sentry::{Hub, SentryFutureExt};
 use tower_http::trace::TraceLayer;
 use tracing::info_span;
 
@@ -58,28 +60,15 @@ pub async fn run(quire: &Quire, web_routes: axum::Router, api_routes: axum::Rout
     quire::ci::reconcile_orphans(&db_path)?;
 
     let quire_handle = quire.clone();
-    let event_handle = tokio::spawn(event_listener(listener, quire_handle));
+    let event_handle =
+        tokio::spawn(event_listener(listener, quire_handle).bind_hub(isolated_hub()));
 
-    let app = Router::new()
-        .route("/health", get(health))
-        .merge(web_routes)
-        .nest("/api", api_routes)
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &Request<_>| {
-                    let matched_path = request
-                        .extensions()
-                        .get::<MatchedPath>()
-                        .map(MatchedPath::as_str);
-                    info_span!("http_request", method = ?request.method(), matched_path)
-                })
-                // Every 5xx is logged here, once, with the cause the handler
-                // attached; on_failure would only repeat it without one.
-                .on_response(|response: &Response, _: Duration, _: &tracing::Span| {
-                    quire::quire::web::error::log_server_error(response);
-                })
-                .on_failure(()),
-        );
+    let app = with_layers(
+        Router::new()
+            .route("/health", get(health))
+            .merge(web_routes)
+            .nest("/api", api_routes),
+    );
 
     tracing::info!(%addr, "starting HTTP server");
 
@@ -95,12 +84,41 @@ pub async fn run(quire: &Quire, web_routes: axum::Router, api_routes: axum::Rout
     result
 }
 
+fn with_layers(app: Router) -> Router {
+    app.layer(
+        TraceLayer::new_for_http()
+            .make_span_with(|request: &Request<_>| {
+                let matched_path = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map(MatchedPath::as_str);
+                info_span!("http_request", method = ?request.method(), matched_path)
+            })
+            // Every 5xx is logged here, once, with the cause the handler
+            // attached; on_failure would only repeat it without one.
+            .on_response(|response: &Response, _: Duration, _: &tracing::Span| {
+                quire::quire::web::error::log_server_error(response);
+            })
+            .on_failure(()),
+    )
+    // Outermost: each request gets its own hub, then its request data,
+    // before the trace layer can report a 5xx.
+    .layer(SentryHttpLayer::new())
+    .layer(NewSentryLayer::new_from_top())
+}
+
+/// A hub forked from the main one, so a task's breadcrumbs stay out of the
+/// worker thread's hub that requests on that thread fork from.
+fn isolated_hub() -> std::sync::Arc<Hub> {
+    std::sync::Arc::new(Hub::new_from_top(Hub::main()))
+}
+
 async fn event_listener(listener: tokio::net::UnixListener, quire: Quire) {
     loop {
         match listener.accept().await {
             Ok((stream, _addr)) => {
                 let quire = quire.clone();
-                tokio::spawn(handle_event_connection(stream, quire));
+                tokio::spawn(handle_event_connection(stream, quire).bind_hub(isolated_hub()));
             }
             Err(e) => {
                 tracing::error!(
@@ -151,4 +169,70 @@ async fn handle_event_connection(mut stream: tokio::net::UnixStream, quire: Quir
 
     ci::trigger(&quire, &event);
     mirror::trigger(&quire, &event);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use quire::quire::web::error::ResponseError;
+    use tower::ServiceExt;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    async fn ok() -> &'static str {
+        tracing::info!("from another request");
+        "ok"
+    }
+
+    async fn fail() -> Response {
+        tracing::info!("from the failing request");
+        ResponseError::internal(std::io::Error::other("boom"))
+    }
+
+    fn get_request(uri: &str) -> Request<Body> {
+        Request::get(uri)
+            .header("host", "quire.test")
+            .header("authorization", "Bearer hunter2")
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    #[test]
+    fn server_error_event_carries_only_its_own_request() {
+        let subscriber = tracing_subscriber::registry().with(sentry_tracing::layer());
+        let events = tracing::subscriber::with_default(subscriber, || {
+            sentry::test::with_captured_events(|| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let app = with_layers(
+                        Router::new()
+                            .route("/ok", get(ok))
+                            .route("/fail", get(fail)),
+                    );
+                    app.clone().oneshot(get_request("/ok")).await.unwrap();
+                    app.oneshot(get_request("/fail")).await.unwrap();
+                });
+            })
+        });
+
+        let [event] = events.as_slice() else {
+            panic!("expected one event, got {events:?}");
+        };
+        let request = event.request.as_ref().expect("request attached");
+        assert_eq!(request.method.as_deref(), Some("GET"));
+        assert_eq!(
+            request.url.as_ref().map(|u| u.as_str()),
+            Some("http://quire.test/fail")
+        );
+        assert!(!request.headers.contains_key("authorization"));
+
+        let crumbs: Vec<_> = event
+            .breadcrumbs
+            .iter()
+            .filter_map(|b| b.message.as_deref())
+            .collect();
+        assert_eq!(crumbs, ["from the failing request"]);
+    }
 }
