@@ -599,14 +599,14 @@ fn run_pipeline(
         let rt =
             RuntimeHandle::runtime_table(runtime.lua()).expect("runtime table should be installed");
         let result: Result<(), JobError> = match run_fn {
-            RunFn::Lua(f) => f.call::<mlua::Value>(rt).map(|_| ()).map_err(|lua_err| {
+            RunFn::Lua(func) => func.call::<mlua::Value>(rt).map(|_| ()).map_err(|lua_err| {
                 JobError::Fennel(Box::new(FennelError::from_lua(
                     &source,
                     &source_name,
                     lua_err,
                 )))
             }),
-            RunFn::Rust(f) => f(&runtime).map_err(JobError::from),
+            RunFn::Rust(func) => func(&runtime).map_err(JobError::from),
         };
         runtime.leave_job();
 
