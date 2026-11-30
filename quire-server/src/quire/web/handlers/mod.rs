@@ -414,6 +414,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn repo_home_returns_404_for_invalid_repo_name() {
+        let env = TestEnv::new();
+        let resp = env
+            .app()
+            .oneshot(
+                Request::builder()
+                    .uri("/%2F.aws%2Fcredentials.git")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
     async fn run_detail_returns_ok_for_existing_run() {
         let env = TestEnv::new();
         env.insert_run(

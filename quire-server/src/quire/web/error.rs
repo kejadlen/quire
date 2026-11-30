@@ -61,6 +61,7 @@ impl IntoResponse for WebError {
         match self {
             Self::Internal(
                 crate::Error::RepoNotFound(_)
+                | crate::Error::Repo(_)
                 | crate::Error::Sql(rusqlite::Error::QueryReturnedNoRows),
             ) => StatusCode::NOT_FOUND.into_response(),
             Self::Internal(_) | Self::TaskPanic(_) => ResponseError::internal(self),
