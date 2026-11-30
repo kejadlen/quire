@@ -48,6 +48,7 @@
   --accent: #3a3a3a;
   --ok: #4a7a3a;
   --bad: #9a3a28;
+  --warn: #7a5c14;
 }
 
 body {
@@ -72,10 +73,11 @@ pre { white-space: pre-wrap; word-break: break-word; }
   letter-spacing: -0.2px;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
 }
 
-.page-nav .nav-bar { display: flex; align-items: center; gap: var(--space-3xs); }
+.page-nav .nav-bar { display: flex; align-items: baseline; gap: var(--space-3xs); }
+.page-nav .nav-wordmark { align-self: center; }
 .page-nav .nav-wordmark,
 .page-nav .nav-repo { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: var(--space-3xs); }
 .page-nav .q-mark { color: var(--ink); display: block; }
@@ -84,13 +86,28 @@ pre { white-space: pre-wrap; word-break: break-word; }
 .page-nav a.nav-crumb:hover { color: var(--accent); }
 .page-nav .sep { color: var(--rule2); }
 
-.archived-banner {
-  margin: 0;
-  padding: var(--space-2xs) var(--space-xl);
-  background: var(--code);
-  border-block: 1px solid var(--rule);
-  font-size: var(--step--1);
-  color: var(--ink);
+.page-nav--archived {
+  background: color-mix(in srgb, var(--warn) 10%, var(--bg));
+}
+
+.page-nav .nav-archived {
+  /* Caps have no descenders; the extra top padding recenters untrimmed text. */
+  padding: 3px 5px 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--warn);
+  cursor: help;
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+  .page-nav .nav-archived {
+    padding-block: 3px;
+    text-box: trim-both cap alphabetic;
+  }
 }
 
 .page-main { padding: var(--space-m) var(--space-xl) var(--space-l); }
@@ -213,6 +230,7 @@ pre { white-space: pre-wrap; word-break: break-word; }
     --accent: #c9c2b0;
     --ok: #8ab378;
     --bad: #d47a65;
+    --warn: #d4a95a;
   }
 }
 
@@ -227,6 +245,7 @@ html.dark {
   --accent: #c9c2b0;
   --ok: #8ab378;
   --bad: #d47a65;
+  --warn: #d4a95a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1440,8 +1459,7 @@ a.code-line-num:hover,
     padding-right: var(--space-s);
   }
 
-  .page-main,
-  .archived-banner {
+  .page-main {
     padding-left: var(--space-s);
     padding-right: var(--space-s);
   }

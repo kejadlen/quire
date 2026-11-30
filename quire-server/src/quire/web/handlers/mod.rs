@@ -287,7 +287,7 @@ mod tests {
             .expect("archive");
     }
 
-    const BANNER: &str = r#"class="archived-banner""#;
+    const BADGE: &str = r#"class="nav-archived""#;
     const REPO_PAGES: &[&str] = &[
         "/example",
         "/example/log",
@@ -297,25 +297,25 @@ mod tests {
     ];
 
     #[tokio::test]
-    async fn archived_banner_shows_on_every_repo_page() {
+    async fn archived_badge_shows_on_every_repo_page() {
         let env = TestEnv::new();
         env.populate_repo("README.md", "# example\n");
         archive_example(&env);
 
         for uri in REPO_PAGES {
             let html = get_html(&env, uri).await;
-            assert!(html.contains(BANNER), "banner missing on {uri}");
+            assert!(html.contains(BADGE), "badge missing on {uri}");
         }
     }
 
     #[tokio::test]
-    async fn archived_banner_hidden_when_not_archived() {
+    async fn archived_badge_hidden_when_not_archived() {
         let env = TestEnv::new();
         env.populate_repo("README.md", "# example\n");
 
         for uri in REPO_PAGES {
             let html = get_html(&env, uri).await;
-            assert!(!html.contains(BANNER), "banner rendered on {uri}");
+            assert!(!html.contains(BADGE), "badge rendered on {uri}");
         }
     }
 

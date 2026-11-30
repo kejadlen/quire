@@ -43,7 +43,7 @@ invoked the same way via SSH.
 
 To retire a repo without deleting it, run `quire repo archive foo.git`. An
 archived repo rejects pushes and skips CI and mirroring, but can still be
-cloned and fetched. The web UI shows a banner on its pages and lists it in a separate section at the
+cloned and fetched. The web UI tags its pages "archived" next to the repo name and lists it in a separate section at the
 bottom of the home page, and `quire repo list` marks it `(archived)`. For
 structured output, `quire repo list --json` prints an array of
 `{"name": ..., "archived": ...}` objects.

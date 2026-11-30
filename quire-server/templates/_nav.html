@@ -1,4 +1,4 @@
-<nav class="page-nav">
+<nav class="page-nav{% if archived %} page-nav--archived{% endif %}">
   <div class="nav-bar">
     <a class="nav-wordmark" href="/" aria-label="quire home">
       <svg class="q-mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -22,10 +22,7 @@
     {% endfor %}
     {% endif %}
   </div>
+  {% if archived %}
+  <span class="nav-archived" title="Read-only: pushes are rejected, and CI and mirroring are off.">Archived</span>
+  {% endif %}
 </nav>
-{% if archived %}
-<p class="archived-banner">
-  <strong>This repository is archived.</strong>
-  It's read-only: pushes are rejected, and CI and mirroring are off.
-</p>
-{% endif %}
