@@ -34,8 +34,8 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 
 askama = "*"
-axum = "*"
-axum-extra = { version = "*", features = ["typed-header", "typed-routing"] }
+axum = { workspace = true }
+axum-extra = { workspace = true }
 tower-http = { workspace = true }
 clap = { workspace = true }
 clap_complete = "*"
