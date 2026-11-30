@@ -25,4 +25,5 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
+sentry = { workspace = true, features = ["test"] }
 tempfile = { workspace = true }

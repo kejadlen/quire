@@ -198,10 +198,15 @@ pub enum FmtMode {
 /// Common Sentry [`ClientOptions`] with the [`before_send`] hook pre-wired
 /// to attach miette renderings.
 ///
+/// Events logged with an `error` field get the stack of the `tracing` call
+/// that emitted them, not of the error's origin: our error types don't
+/// capture a `Backtrace`.
+///
 /// [`ClientOptions`]: sentry::ClientOptions
 pub fn sentry_client_options(release: &'static str) -> sentry::ClientOptions {
     let mut options = sentry::ClientOptions::default();
     options.release = Some(release.into());
+    options.attach_stacktrace = true;
     options.before_send = Some(std::sync::Arc::new(before_send));
     options
 }
@@ -302,6 +307,31 @@ mod tests {
                 }
             });
         }
+    }
+
+    #[test]
+    fn error_events_carry_a_stacktrace() {
+        let subscriber = tracing_subscriber::registry().with(sentry_tracing::layer());
+        let events = tracing::subscriber::with_default(subscriber, || {
+            sentry::test::with_captured_events_options(
+                || {
+                    let err = std::io::Error::other("boom");
+                    tracing::error!(error = &err as &(dyn std::error::Error + 'static), "failed");
+                },
+                sentry_client_options("test"),
+            )
+        });
+
+        let [event] = events.as_slice() else {
+            panic!("expected one event, got {events:?}");
+        };
+        let frames = event
+            .exception
+            .iter()
+            .filter_map(|e| e.stacktrace.as_ref())
+            .flat_map(|s| &s.frames)
+            .count();
+        assert!(frames > 0, "event has no stack frames: {event:?}");
     }
 
     /// Regression test: tracing_subscriber dispatches `on_event` inner-first,
