@@ -84,7 +84,7 @@ pre { white-space: pre-wrap; word-break: break-word; }
 .page-nav .nav-crumb { color: var(--muted); }
 .page-nav a.nav-crumb { text-decoration: none; }
 .page-nav a.nav-crumb:hover { color: var(--accent); }
-.page-nav .sep { color: var(--rule2); }
+.page-nav .sep { color: var(--mutedFaint); }
 
 .page-nav--archived {
   background: color-mix(in srgb, var(--warn) 10%, var(--bg));
