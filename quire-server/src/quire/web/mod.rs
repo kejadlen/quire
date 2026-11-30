@@ -1,13 +1,7 @@
-//! Read-only CI web view.
-//!
-//! Two pages:
-//! - `GET /<name>/ci` — most-recent runs for a repo.
-//! - `GET /<name>/ci/<run-id>` — per-run detail with jobs and logs.
+//! Read-only repository web view.
 //!
 //! Server-rendered HTML via Askama templates. JavaScript-optional.
 
-pub mod api;
-pub mod auth;
 pub mod db;
 pub mod error;
 pub mod format;
@@ -21,13 +15,11 @@ use crate::{
     Quire,
     quire::web::handlers::{
         commit_view, config, file_view_script, log_view, repo_home, repo_home_slash, repo_list,
-        run_detail, run_list, stylesheet, tree_view, tree_view_path,
+        stylesheet, tree_view, tree_view_path,
     },
 };
 
-pub use paths::{
-    CommitPath, LogPath, RepoPath, RunDetailPath, RunListPath, TreePath, TreeRootPath,
-};
+pub use paths::{CommitPath, LogPath, RepoPath, TreePath, TreeRootPath};
 
 pub mod paths {
     use axum_extra::routing::TypedPath;
@@ -37,19 +29,6 @@ pub mod paths {
     #[typed_path("/{repo}")]
     pub struct RepoPath {
         pub repo: String,
-    }
-
-    #[derive(TypedPath, Deserialize)]
-    #[typed_path("/{repo}/ci")]
-    pub struct RunListPath {
-        pub repo: String,
-    }
-
-    #[derive(TypedPath, Deserialize)]
-    #[typed_path("/{repo}/ci/{run_id}")]
-    pub struct RunDetailPath {
-        pub repo: String,
-        pub run_id: String,
     }
 
     #[derive(TypedPath, Deserialize)]
@@ -77,16 +56,6 @@ pub mod paths {
         pub repo: String,
         pub sha: String,
     }
-}
-
-/// Routes that require authentication.
-///
-/// Currently only the CI views: run list and run detail pages.
-pub fn ci_router(quire: Quire) -> Router {
-    Router::new()
-        .typed_get(run_list)
-        .typed_get(run_detail)
-        .with_state(quire)
 }
 
 /// Public routes with no auth required.

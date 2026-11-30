@@ -9,7 +9,6 @@ use axum::response::Response;
 use axum::routing::get;
 use miette::{Context, IntoDiagnostic, Result};
 use quire::Quire;
-use quire::ci;
 use quire::event::PushEvent;
 use quire::mirror;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
@@ -21,7 +20,7 @@ async fn health() -> &'static str {
     "ok"
 }
 
-pub async fn run(quire: &Quire, web_routes: axum::Router, api_routes: axum::Router) -> Result<()> {
+pub async fn run(quire: &Quire, web_routes: axum::Router) -> Result<()> {
     let addr = SocketAddr::from(([0, 0, 0, 0], quire.config.port));
 
     // Set up event socket.
@@ -56,18 +55,10 @@ pub async fn run(quire: &Quire, web_routes: axum::Router, api_routes: axum::Rout
     }
     drop(db);
 
-    // Reconcile any orphaned runs from a previous server instance.
-    quire::ci::reconcile_orphans(&db_path)?;
-
-    let quire_handle = quire.clone();
-    let event_handle =
-        tokio::spawn(event_listener(listener, quire_handle).bind_hub(isolated_hub()));
-
     let app = with_layers(
         Router::new()
             .route("/health", get(health))
-            .merge(web_routes)
-            .nest("/api", api_routes),
+            .merge(web_routes),
     );
 
     tracing::info!(%addr, "starting HTTP server");
@@ -75,6 +66,10 @@ pub async fn run(quire: &Quire, web_routes: axum::Router, api_routes: axum::Rout
     let tcp_listener = tokio::net::TcpListener::bind(addr)
         .await
         .into_diagnostic()?;
+
+    let quire_handle = quire.clone();
+    let event_handle =
+        tokio::spawn(event_listener(listener, quire_handle).bind_hub(isolated_hub()));
 
     // Run HTTP server. When it finishes, abort the event listener.
     let result = axum::serve(tcp_listener, app).await.into_diagnostic();
@@ -167,7 +162,6 @@ async fn handle_event_connection(mut stream: tokio::net::UnixStream, quire: Quir
         return;
     }
 
-    ci::trigger(&quire, &event);
     mirror::trigger(&quire, &event);
 }
 

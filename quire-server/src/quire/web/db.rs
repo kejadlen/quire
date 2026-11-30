@@ -1,135 +1,8 @@
-//! Data access structs and DB loading functions for the web view.
-
-use crate::{Quire, Result};
-
-/// Raw run row from the database.
-pub struct RunRow {
-    pub id: String,
-    pub outcome: Option<String>,
-    pub sha: String,
-    pub ref_name: String,
-    pub created_at: i64,
-    pub dispatched_at: Option<i64>,
-    pub resolved_at: Option<i64>,
-}
-
-/// Raw job row from the database.
-pub struct JobRow {
-    pub job_id: String,
-    pub state: String,
-    pub exit_code: Option<i32>,
-    pub started_at_ms: Option<i64>,
-    pub finished_at_ms: Option<i64>,
-}
-
-/// Raw sh event row from the database.
-pub struct ShEvent {
-    pub job_id: String,
-    pub started_at_ms: i64,
-    pub finished_at_ms: i64,
-    pub exit_code: i32,
-    pub cmd: String,
-}
-
-pub fn load_runs(quire: &Quire, repo: &str) -> Result<Vec<RunRow>> {
-    let db = quire.db_pool();
-    let mut stmt = db.prepare(
-        "SELECT id, outcome, sha, ref_name, created_at, dispatched_at, resolved_at
-         FROM runs WHERE repo = ?1
-         ORDER BY created_at DESC
-         LIMIT 50",
-    )?;
-
-    let rows = stmt
-        .query_map(rusqlite::params![repo], |row| {
-            Ok(RunRow {
-                id: row.get(0)?,
-                outcome: row.get(1)?,
-                sha: row.get(2)?,
-                ref_name: row.get(3)?,
-                created_at: row.get(4)?,
-                dispatched_at: row.get(5)?,
-                resolved_at: row.get(6)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    Ok(rows)
-}
-
-/// Aggregated run detail from the database.
-pub struct RunDetail {
-    pub run: RunRow,
-    pub jobs: Vec<JobRow>,
-    pub sh_events: Vec<ShEvent>,
-}
-
-pub fn load_run_detail(quire: &Quire, repo: &str, run_id: &str) -> Result<RunDetail> {
-    let db = quire.db_pool();
-
-    let run = db.query_row(
-        "SELECT id, outcome, sha, ref_name, created_at, dispatched_at, resolved_at
-         FROM runs WHERE id = ?1 AND repo = ?2",
-        rusqlite::params![run_id, repo],
-        |row| {
-            Ok(RunRow {
-                id: row.get(0)?,
-                outcome: row.get(1)?,
-                sha: row.get(2)?,
-                ref_name: row.get(3)?,
-                created_at: row.get(4)?,
-                dispatched_at: row.get(5)?,
-                resolved_at: row.get(6)?,
-            })
-        },
-    )?;
-
-    let mut job_stmt = db.prepare(
-        "SELECT job_id, state, exit_code, started_at_ms, finished_at_ms
-         FROM jobs WHERE run_id = ?1
-         ORDER BY started_at_ms IS NULL ASC, started_at_ms ASC, job_id ASC",
-    )?;
-
-    let jobs = job_stmt
-        .query_map(rusqlite::params![run_id], |row| {
-            Ok(JobRow {
-                job_id: row.get(0)?,
-                state: row.get(1)?,
-                exit_code: row.get(2)?,
-                started_at_ms: row.get(3)?,
-                finished_at_ms: row.get(4)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    let mut sh_stmt = db.prepare(
-        "SELECT job_id, started_at_ms, finished_at_ms, exit_code, cmd
-         FROM sh WHERE run_id = ?1
-         ORDER BY job_id, started_at_ms",
-    )?;
-
-    let sh_events = sh_stmt
-        .query_map(rusqlite::params![run_id], |row| {
-            Ok(ShEvent {
-                job_id: row.get(0)?,
-                started_at_ms: row.get(1)?,
-                finished_at_ms: row.get(2)?,
-                exit_code: row.get(3)?,
-                cmd: row.get(4)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    Ok(RunDetail {
-        run,
-        jobs,
-        sh_events,
-    })
-}
+//! Data access helpers for the web view.
 
 /// Resolve a URL slug to the on-disk repo name.
 ///
-/// URLs use clean names (`foo`), disk/DB use `foo.git`.
+/// URLs use clean names (`foo`), disk uses `foo.git`.
 pub fn resolve_repo_name(slug: &str) -> String {
     if slug.ends_with(".git") {
         slug.to_string()
@@ -138,19 +11,11 @@ pub fn resolve_repo_name(slug: &str) -> String {
     }
 }
 
-/// True if the given run_id parses as a UUID.
-///
-/// CI runs are assigned UUIDv7 ids at creation time. Anything else
-/// reaching the web layer is either a typo or a probe.
-pub fn is_valid_run_id(s: &str) -> bool {
-    uuid::Uuid::parse_str(s).is_ok()
-}
-
 /// True if the given string is safe to use as a single filesystem path
 /// component.
 ///
 /// Rejects empty strings, path separators, NUL, and the `.`/`..` traversal
-/// segments. Used to gate DB-sourced job ids before they touch `Path::join`.
+/// segments. Used to gate git-sourced names before they touch `Path::join`.
 pub fn is_safe_path_segment(s: &str) -> bool {
     !s.is_empty()
         && !s.contains('/')
@@ -177,18 +42,6 @@ mod tests {
     #[test]
     fn resolve_repo_name_handles_grouped_repo() {
         assert_eq!(resolve_repo_name("work/proj"), "work/proj.git");
-    }
-
-    #[test]
-    fn run_id_accepts_uuid() {
-        assert!(is_valid_run_id("0194f3a5-2b3c-7000-8000-000000000000"));
-    }
-
-    #[test]
-    fn run_id_rejects_traversal() {
-        assert!(!is_valid_run_id("../etc/passwd"));
-        assert!(!is_valid_run_id(""));
-        assert!(!is_valid_run_id("foo"));
     }
 
     #[test]

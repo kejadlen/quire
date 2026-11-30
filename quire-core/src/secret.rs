@@ -232,10 +232,8 @@ impl SecretRegistry {
         }
     }
 
-    /// Pre-warm the cache with an existing set of secrets. Intended for
-    /// the filesystem source, which receives all secrets up-front in the
-    /// bootstrap file. Pre-seeded names are served from the cache without
-    /// invoking the fetcher.
+    /// Pre-warm the cache with an existing set of secrets. Pre-seeded
+    /// names are served from the cache without invoking the fetcher.
     pub fn seed(mut self, secrets: HashMap<String, SecretString>) -> Self {
         self.cache = secrets;
         self

@@ -2,7 +2,7 @@
 
 How CI works in quire. Slots alongside [ARCHITECTURE.md](./ARCHITECTURE.md). For the run/job state machines and what each state means in the database, see [CI-STATE.md](./CI-STATE.md).
 
-> **Status:** this is the target design; the implementation is partway there. Today the pipeline runs in a `quire-ci` host subprocess with no container, no queue, and `(sh …)` executing directly on the host — [CI-STATE.md](./CI-STATE.md) documents that current state. [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md) is the decided path to the containerized shape described here, and supersedes this doc on a few points: the image comes from `.quire/Dockerfile` (not `(ci.image …)`), quire-ci ↔ server communication moves to a per-run Unix socket (not HTTP), and mirroring is server-side rather than a CI concern.
+> **Status:** this is the target design; the implementation is partway there. Today the server doesn't run CI at all: pipelines run by hand with `quire-ci`, with no container and `(sh …)` executing directly on the host — [CI-STATE.md](./CI-STATE.md) documents that current state. [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md) is the decided path to the containerized shape described here, and supersedes this doc on a few points: the image comes from `.quire/Dockerfile` (not `(ci.image …)`), quire-ci ↔ server communication moves to a per-run Unix socket (not HTTP), and mirroring is server-side rather than a CI concern.
 
 ## Shape
 

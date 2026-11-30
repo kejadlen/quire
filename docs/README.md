@@ -8,7 +8,7 @@ Living documents. Keep these true as behavior changes.
 |---|---|
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | System shape, host/container split, access model, locked-in decisions, open questions. |
 | [`CI.md`](./CI.md) | CI design: runner shape, storage, concurrency, sandbox backends. Target design — see the status note at the top. |
-| [`CI-STATE.md`](./CI-STATE.md) | Run and job lifecycle **as the code implements it today**, plus the gaps against `CI.md`. |
+| [`CI-STATE.md`](./CI-STATE.md) | What the CI code does **today**, plus the gaps against `CI.md`. |
 | [`CI-FENNEL.md`](./CI-FENNEL.md) | The `.quire/ci.fnl` pipeline DSL: `(job id inputs run)`, sources, runtime primitives. |
 | [`config.md`](./config.md) | Global and per-repo config schemas, secrets, redaction. |
 | [`fennel.md`](./fennel.md) | How `.fnl` files are loaded into typed Rust structs. |

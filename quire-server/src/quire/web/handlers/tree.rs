@@ -4,7 +4,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
-use super::super::auth::Auth;
 use super::super::db;
 use super::super::error::WebError;
 use super::super::templates::{
@@ -18,24 +17,21 @@ use crate::quire::web::paths::{TreePath, TreeRootPath};
 pub async fn tree_view(
     TreeRootPath { repo }: TreeRootPath,
     State(quire): State<Quire>,
-    auth: Auth,
 ) -> Result<Response, WebError> {
-    tree_or_file_at_path(quire, repo, String::new(), auth.is_authenticated()).await
+    tree_or_file_at_path(quire, repo, String::new()).await
 }
 
 pub async fn tree_view_path(
     TreePath { repo, path }: TreePath,
     State(quire): State<Quire>,
-    auth: Auth,
 ) -> Result<Response, WebError> {
-    tree_or_file_at_path(quire, repo, path, auth.is_authenticated()).await
+    tree_or_file_at_path(quire, repo, path).await
 }
 
 async fn tree_or_file_at_path(
     quire: Quire,
     repo: String,
     path: String,
-    authed: bool,
 ) -> Result<Response, WebError> {
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
@@ -66,7 +62,7 @@ async fn tree_or_file_at_path(
         Ok((tree_data, recent_changes)) => {
             let crumbs = build_tree_crumbs(&repo_display, &path);
             let tmpl = TreeTemplate {
-                sections: nav_sections(&repo_display, "tree", authed),
+                sections: nav_sections(&repo_display, "tree"),
                 repo: repo_display,
                 crumbs: Some(crumbs),
                 archived,
@@ -82,7 +78,7 @@ async fn tree_or_file_at_path(
             let crumbs = build_file_crumbs(&repo_display, &path);
             let line_nums: Vec<usize> = (1..=file_data.line_count).collect();
             let tmpl = FileViewTemplate {
-                sections: nav_sections(&repo_display, "tree", authed),
+                sections: nav_sections(&repo_display, "tree"),
                 repo: repo_display.clone(),
                 crumbs: Some(crumbs),
                 archived,

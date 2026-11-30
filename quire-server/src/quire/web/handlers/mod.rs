@@ -1,6 +1,5 @@
 //! Route handlers for the web view.
 
-mod ci;
 mod commit;
 mod git;
 mod log_view;
@@ -8,7 +7,6 @@ mod repo;
 mod repo_list;
 mod tree;
 
-pub use ci::{run_detail, run_list};
 pub use commit::commit_view;
 pub use log_view::log_view;
 pub use repo::{repo_home, repo_home_slash};
@@ -88,10 +86,6 @@ mod tests {
             let bare = repos_dir.join("example.git");
             fs_err::create_dir_all(&bare).expect("mkdir bare repo");
 
-            let mut db = crate::db::open(&quire.db_path()).expect("db open");
-            crate::db::migrate(&mut db).expect("migrate");
-            drop(db);
-
             Self { _dir: dir, quire }
         }
 
@@ -119,53 +113,10 @@ mod tests {
             run_bare(&["symbolic-ref", "HEAD", "refs/heads/main"]);
         }
 
-        #[expect(clippy::too_many_arguments)]
-        fn insert_run(
-            &self,
-            id: &str,
-            outcome: Option<&str>,
-            sha: &str,
-            ref_name: &str,
-            created: i64,
-            dispatched: Option<i64>,
-            resolved: Option<i64>,
-        ) {
-            let db = self.quire.db_pool();
-            db.execute(
-                "INSERT INTO runs (id, repo, ref_name, sha, pushed_at_ms,
-                                  created_at, dispatched_at, resolved_at, outcome)
-                 VALUES (?1, 'example.git', ?2, ?3, ?4, ?4, ?5, ?6, ?7)",
-                rusqlite::params![id, ref_name, sha, created, dispatched, resolved, outcome],
-            )
-            .expect("insert run");
-        }
-
-        fn insert_job(
-            &self,
-            run_id: &str,
-            job_id: &str,
-            state: &str,
-            exit_code: Option<i32>,
-            started: Option<i64>,
-            finished: Option<i64>,
-        ) {
-            let db = self.quire.db_pool();
-            db.execute(
-                "INSERT INTO jobs (run_id, job_id, state, exit_code, started_at_ms, finished_at_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![run_id, job_id, state, exit_code, started, finished],
-            )
-            .expect("insert job");
-        }
-
         fn app(&self) -> axum::Router {
             super::super::public_router(self.quire.clone())
-                .merge(super::super::ci_router(self.quire.clone()))
         }
     }
-
-    const UUID1: &str = "aaaaaaaa-0000-0000-0000-000000000001";
-    const SHA1: &str = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
 
     fn git(cwd: &std::path::Path, args: &[&str]) {
         let out = std::process::Command::new("git")
@@ -294,7 +245,6 @@ mod tests {
         "/example/log",
         "/example/tree",
         "/example/tree/README.md",
-        "/example/ci",
     ];
 
     #[tokio::test]
@@ -374,47 +324,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn run_list_returns_ok_for_known_repo() {
-        let env = TestEnv::new();
-        env.insert_run(
-            UUID1,
-            Some("succeeded"),
-            SHA1,
-            "refs/heads/main",
-            1000,
-            Some(2000),
-            Some(3000),
-        );
-        let resp = env
-            .app()
-            .oneshot(
-                Request::builder()
-                    .uri("/example/ci")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn run_list_returns_404_for_unknown_repo() {
-        let env = TestEnv::new();
-        let resp = env
-            .app()
-            .oneshot(
-                Request::builder()
-                    .uri("/nonexistent/ci")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
     async fn repo_home_returns_404_for_invalid_repo_name() {
         let env = TestEnv::new();
         let resp = env
@@ -422,64 +331,6 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/%2F.aws%2Fcredentials.git")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn run_detail_returns_ok_for_existing_run() {
-        let env = TestEnv::new();
-        env.insert_run(
-            UUID1,
-            Some("succeeded"),
-            SHA1,
-            "refs/heads/main",
-            1000,
-            Some(2000),
-            Some(3000),
-        );
-        env.insert_job(UUID1, "build", "succeeded", Some(0), Some(2000), Some(3000));
-        let resp = env
-            .app()
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/example/ci/{UUID1}"))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-    }
-
-    #[tokio::test]
-    async fn run_detail_returns_404_for_invalid_id() {
-        let env = TestEnv::new();
-        let resp = env
-            .app()
-            .oneshot(
-                Request::builder()
-                    .uri("/example/ci/not-a-uuid")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn run_detail_returns_404_for_missing_run() {
-        let env = TestEnv::new();
-        let resp = env
-            .app()
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/example/ci/{UUID1}"))
                     .body(Body::empty())
                     .unwrap(),
             )

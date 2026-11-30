@@ -1,6 +1,5 @@
 use miette::Diagnostic;
 
-use crate::ci::Error as CiError;
 use quire_core::fennel::FennelError;
 use quire_core::secret;
 
@@ -32,10 +31,6 @@ pub enum Error {
     #[error(transparent)]
     #[diagnostic(transparent)]
     Fennel(#[from] Box<FennelError>),
-
-    #[error(transparent)]
-    #[diagnostic(transparent)]
-    Ci(#[from] CiError),
 
     #[error(transparent)]
     Secret(#[from] secret::Error),
@@ -111,22 +106,5 @@ mod tests {
         // The `#[source]` chain is still walkable.
         let err: &dyn std::error::Error = &fennel_err;
         assert!(err.source().is_some(), "source chain should be preserved");
-    }
-
-    #[test]
-    fn from_pipeline_error() {
-        let source = "(ci.job :a [] (fn [_] nil))";
-        let pipeline_err = crate::ci::PipelineError {
-            src: miette::NamedSource::new("ci.fnl", source.to_string()),
-            diagnostics: vec![crate::ci::Diagnostic::Definition(
-                crate::ci::DefinitionError::EmptyInputs {
-                    job_id: "a".to_string(),
-                    span: miette::SourceSpan::from((0, 0)),
-                },
-            )],
-        };
-        let ci_err = crate::ci::Error::from(pipeline_err);
-        let err: Error = ci_err.into();
-        assert!(err.to_string().contains("ci.fnl has errors"));
     }
 }

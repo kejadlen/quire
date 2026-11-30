@@ -22,13 +22,6 @@
     <span class="commit-id-secondary">{{ h.id.sha_short() }}</span>
     <span class="repo-meta-dot">·</span>
     <span class="repo-position-age">{{ h.age }}</span>
-    {% if !recent_runs.is_empty() %}
-    <span class="repo-meta-dot">·</span>
-    <span class="ci-inline">
-      <span class="ci-status-dot {{ self.latest_ci_state_class() }}"></span>
-      <span>ci {{ self.latest_ci_state() }}</span>
-    </span>
-    {% endif %}
   </span>
   {% endif %}
 </nav>
@@ -61,24 +54,6 @@
         <a class="mirror-link" href="{{ m.url }}" title="{{ m.url }}">{{ m.label }}</a>
         {% endfor %}
       </div>
-    </div>
-    {% endif %}
-
-    {% if !recent_runs.is_empty() %}
-    <div class="side-block">
-      <div class="side-block-title">CI</div>
-      <div class="ci-mini-list">
-        {% for run in recent_runs %}
-        <div class="ci-mini-row">
-          <span class="ci-status-dot {{ run.state_class() }}"></span>
-          <a class="ci-mini-link" href="/{{ repo }}/ci/{{ run.id }}">{{ run.sha_short() }}</a>
-          <span class="ci-mini-branch">{{ run.branch_short() }}</span>
-          <span class="ci-mini-age"><time title="{{ run.queued_iso() }}">{{ run.queued_relative() }}</time></span>
-          <span class="ci-mini-dur">{{ run.duration_display() }}</span>
-        </div>
-        {% endfor %}
-      </div>
-      <a class="side-more" href="/{{ repo }}/ci">all runs →</a>
     </div>
     {% endif %}
 

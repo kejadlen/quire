@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub mod web;
 
-use crate::ci::{Ci, Executor, Runs};
 use crate::{RepoNameError, Result};
 pub use quire_core::telemetry::SentryConfig;
 
@@ -19,22 +18,17 @@ use quire_core::secret::SecretString;
 pub struct GlobalConfig {
     #[serde(default)]
     pub sentry: Option<SentryConfig>,
-    /// Named secrets exposed to `ci.fnl` jobs as `(secret :name)`.
+    /// Named secrets referenced by per-repo mirror targets.
     /// Each value is a `SecretString` (plain literal or `{:file "..."}`).
     #[serde(default)]
     pub secrets: HashMap<String, SecretString>,
     /// TCP port the HTTP server binds to on all interfaces (`0.0.0.0`).
-    /// The API transport derives `http://127.0.0.1:{port}` from this for
-    /// quire-ci's bootstrap URL.
     #[serde(default = "default_port")]
     pub port: u16,
     /// Hostname used in the clone URL shown in the repo sidebar.
     /// E.g. `"quire.local"` renders as `https://quire.local/{repo}.git`.
     #[serde(default = "default_host")]
     pub host: String,
-    /// CI configuration.
-    #[serde(default)]
-    pub ci: CiConfig,
 }
 
 impl Default for GlobalConfig {
@@ -44,7 +38,6 @@ impl Default for GlobalConfig {
             secrets: HashMap::new(),
             port: default_port(),
             host: default_host(),
-            ci: CiConfig::default(),
         }
     }
 }
@@ -55,14 +48,6 @@ fn default_port() -> u16 {
 
 fn default_host() -> String {
     "quire".to_string()
-}
-
-#[derive(serde::Deserialize, Debug, Default, Clone)]
-pub struct CiConfig {
-    /// How the orchestrator dispatches CI runs. Defaults to shelling
-    /// out to the `quire-ci` binary via `Executor::Process`.
-    #[serde(default)]
-    pub executor: Executor,
 }
 
 /// A validated repository name.
@@ -242,11 +227,6 @@ impl Repo {
         }
     }
 
-    /// Access CI operations for this repo.
-    pub fn ci(&self) -> Ci {
-        Ci::new(self.path())
-    }
-
     /// Read and parse `.quire/config.fnl` at the given commit SHA.
     ///
     /// Returns defaults if the file does not exist at that commit.
@@ -271,20 +251,6 @@ impl Repo {
             .output()?;
         let source = String::from_utf8(out.stdout)?;
         Ok(Fennel::load_config_str(&source, ".quire/config.fnl")?)
-    }
-
-    /// The base directory for CI runs (`runs/<repo>/`).
-    pub fn runs_base(&self) -> PathBuf {
-        self.quire_root.join("runs").join(&self.name)
-    }
-
-    /// Access CI runs for this repo.
-    pub fn runs(&self, db_path: &Path) -> Runs {
-        Runs::new(
-            db_path.to_path_buf(),
-            self.name().to_string(),
-            self.runs_base(),
-        )
     }
 }
 
@@ -621,12 +587,11 @@ mod tests {
     }
 
     #[test]
-    fn global_config_ci_defaults() {
+    fn global_config_defaults() {
         let dir = tempfile::tempdir().expect("tempdir");
         fs_err::write(dir.path().join("config.fnl"), "{}").expect("write");
 
         let q = Quire::load(dir.path().to_path_buf()).expect("should load");
-        assert_eq!(q.config.ci.executor, Executor::Process);
         assert_eq!(q.config.port, 3000);
     }
 

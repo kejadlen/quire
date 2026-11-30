@@ -14,7 +14,6 @@ use crate::quire::web::paths::CommitPath;
 pub async fn commit_view(
     CommitPath { repo, sha }: CommitPath,
     State(quire): State<Quire>,
-    auth: super::super::auth::Auth,
 ) -> Result<Response, WebError> {
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = super::super::db::resolve_repo_name(&repo);
@@ -106,7 +105,7 @@ pub async fn commit_view(
         change_id.as_str()
     };
     let tmpl = CommitTemplate {
-        sections: nav_sections(&repo_display, "log", auth.is_authenticated()),
+        sections: nav_sections(&repo_display, "log"),
         repo: repo_display,
         crumbs: None,
         archived,

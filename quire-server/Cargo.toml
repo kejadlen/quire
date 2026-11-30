@@ -39,15 +39,12 @@ axum-extra = { workspace = true }
 tower-http = { workspace = true }
 clap = { workspace = true }
 clap_complete = "*"
-rand = "*"
 rusqlite = { version = "*", features = ["bundled"] }
 rusqlite_migration = "*"
-serde_rusqlite = "*"
 sentry = { workspace = true, features = ["tower-http"] }
 serde_yaml_ng = "*"
 shell-words = "*"
 tokio = { workspace = true, features = ["full"] }
-uuid = { version = "*", features = ["v7"] }
 walkdir = "*"
 pulldown-cmark = "*"
 

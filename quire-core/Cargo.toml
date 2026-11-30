@@ -9,7 +9,6 @@ jiff = { workspace = true }
 miette = { workspace = true }
 mlua = { workspace = true }
 petgraph = { workspace = true }
-rand = "*"
 regex = { workspace = true }
 opentelemetry = { workspace = true }
 opentelemetry_sdk = { workspace = true }

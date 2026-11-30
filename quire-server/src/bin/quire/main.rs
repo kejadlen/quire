@@ -39,7 +39,7 @@ struct Cli {
 enum Commands {
     /// Start the HTTP server.
     Serve {
-        /// Seed the database with dev data and disable auth on CI routes.
+        /// Serve a tempdir seeded with dev repos.
         #[cfg(feature = "dev")]
         #[arg(long)]
         dev: bool,
@@ -62,12 +62,6 @@ enum Commands {
     Repo {
         #[command(subcommand)]
         command: RepoCommands,
-    },
-
-    /// CI pipeline operations.
-    Ci {
-        #[command(subcommand)]
-        command: CiCommands,
     },
 
     /// Mirror operations.
@@ -109,23 +103,6 @@ enum RepoCommands {
 }
 
 #[derive(Subcommand)]
-enum CiCommands {
-    /// Validate a repo's ci.fnl without running any jobs.
-    Validate {
-        /// Commit SHA to validate. Defaults to HEAD.
-        #[arg(short, long)]
-        sha: Option<String>,
-    },
-
-    /// Execute a repo's ci.fnl locally for testing.
-    Run {
-        /// Commit SHA to run. Defaults to the working-copy revision.
-        #[arg(short, long)]
-        sha: Option<String>,
-    },
-}
-
-#[derive(Subcommand)]
 enum MirrorCommands {
     /// Push a single ref to the repo's configured mirrors.
     Push {
@@ -144,7 +121,6 @@ async fn main() -> Result<()> {
 
     let miette_layer = MietteLayer::new()
         .with_type::<quire::Error>()
-        .with_type::<quire::ci::Error>()
         .with_type::<quire::db::MigrationError>()
         .with_type::<quire_core::fennel::FennelError>();
     let _guard = telemetry::init_telemetry(
@@ -175,25 +151,8 @@ async fn main() -> Result<()> {
             #[cfg(feature = "dev")]
             let quire = if dev { commands::dev::seed()? } else { quire };
 
-            let web_routes = {
-                let public = quire::quire::web::public_router(quire.clone());
-                let ci = quire::quire::web::ci_router(quire.clone());
-                let ci = ci.layer(axum::middleware::from_fn(
-                    quire::quire::web::auth::require_auth,
-                ));
-                let merged = public.merge(ci);
-                #[cfg(feature = "dev")]
-                let merged = if dev {
-                    merged.layer(axum::middleware::from_fn(
-                        quire::quire::web::auth::inject_dev_user,
-                    ))
-                } else {
-                    merged
-                };
-                merged
-            };
-            let api_routes = quire::quire::web::api::router(quire.clone());
-            commands::serve::run(&quire, web_routes, api_routes).await?
+            let web_routes = quire::quire::web::public_router(quire.clone());
+            commands::serve::run(&quire, web_routes).await?
         }
         Commands::Exec { command } => commands::exec::run(&quire, command).await?,
         Commands::Hook { hook_name } => commands::hook::run(&quire, hook_name).await?,
@@ -207,10 +166,6 @@ async fn main() -> Result<()> {
             RepoCommands::Unarchive { name } => {
                 commands::repo::set_archived(&quire, &name, false).await?
             }
-        },
-        Commands::Ci { command } => match command {
-            CiCommands::Validate { sha } => commands::ci::validate(sha.as_deref()).await?,
-            CiCommands::Run { sha } => commands::ci::run(sha.as_deref()).await?,
         },
         Commands::Mirror { command } => match command {
             MirrorCommands::Push { repo, r#ref } => {

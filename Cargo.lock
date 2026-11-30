@@ -2684,18 +2684,12 @@ dependencies = [
  "jiff",
  "miette",
  "mlua",
- "opentelemetry",
- "opentelemetry_sdk",
  "quire-core",
- "reqwest",
- "sentry",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.20",
- "tokio",
  "tracing",
- "tracing-opentelemetry",
  "tracing-subscriber",
 ]
 
@@ -2710,7 +2704,6 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "petgraph",
- "rand 0.10.2",
  "regex",
  "sentry",
  "sentry-opentelemetry",
@@ -2747,7 +2740,6 @@ dependencies = [
  "predicates",
  "pulldown-cmark",
  "quire-core",
- "rand 0.10.2",
  "regex",
  "rusqlite",
  "rusqlite_migration",
@@ -2755,7 +2747,6 @@ dependencies = [
  "sentry-tracing",
  "serde",
  "serde_json",
- "serde_rusqlite",
  "serde_yaml_ng",
  "shell-words",
  "tempfile",
@@ -2766,7 +2757,6 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "uuid",
  "walkdir",
 ]
 
@@ -3386,16 +3376,6 @@ checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
 dependencies = [
  "itoa",
  "serde",
- "serde_core",
-]
-
-[[package]]
-name = "serde_rusqlite"
-version = "0.43.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44f51ff08953caf83bbd0d9be7ee58d41f1d1adc19a2e84c43f83ca50258571e"
-dependencies = [
- "rusqlite",
  "serde_core",
 ]
 
@@ -4167,7 +4147,6 @@ version = "1.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf3923a6f5c4c6382e0b653c4117f48d631ea17f38ed86e2a828e6f7412f5239"
 dependencies = [
- "getrandom 0.4.3",
  "js-sys",
  "serde_core",
  "wasm-bindgen",

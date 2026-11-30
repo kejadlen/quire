@@ -34,10 +34,6 @@
       <span class="config-key">port</span>
       <span class="config-val">{{ config.port }}</span>
     </div>
-    <div class="config-row">
-      <span class="config-key">ci.executor</span>
-      <span class="config-val">{{ config.ci.executor }}</span>
-    </div>
     {% if let Some(sentry) = config.sentry %}
     <div class="config-row">
       <span class="config-key">sentry.dsn</span>

@@ -123,77 +123,6 @@ pre { white-space: pre-wrap; word-break: break-word; }
   justify-content: space-between;
 }
 
-/* CI run list */
-
-.ci-status-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 3px;
-  background-color: currentColor;
-}
-
-.ci-state-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3xs);
-}
-
-.ci-commit-link {
-  color: var(--accent);
-  text-decoration: none;
-  border-bottom: 1px dotted var(--rule2);
-}
-
-/* CI jobs */
-
-.ci-job {
-  margin: var(--space-m) 0 0;
-}
-
-.ci-job-header {
-  font-family: var(--font-mono);
-  font-size: var(--step--1);
-  font-weight: 500;
-  padding: var(--space-2xs) 0;
-  border-bottom: 1px solid var(--rule2);
-}
-
-.ci-sh {
-  margin: var(--space-2xs) 0;
-}
-
-.ci-sh-meta {
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  color: var(--mutedFaint);
-  margin-bottom: var(--space-3xs);
-}
-
-.ci-sh-cmd {
-  font-family: var(--font-mono);
-  font-size: var(--step--1);
-  color: var(--muted);
-  margin-bottom: var(--space-3xs);
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-xs);
-}
-
-.ci-sh-log {
-  font-family: var(--font-mono);
-  font-size: var(--step--1);
-  line-height: 1.65;
-  background: var(--code);
-  color: var(--ink);
-  padding: var(--space-2xs) var(--space-xs);
-  border-left: 2px solid var(--accent);
-  overflow: auto;
-  margin: 0 0 var(--space-2xs);
-}
-
-.ci-empty { padding: var(--space-s) 0; color: var(--muted); }
-
 /* Error page */
 
 .error-title {
@@ -208,13 +137,6 @@ pre { white-space: pre-wrap; word-break: break-word; }
   padding: var(--space-xs) var(--space-s);
   overflow: auto;
 }
-
-/* Color tokens */
-
-.c-ok { color: var(--ok); }
-.c-bad { color: var(--bad); }
-.c-muted { color: var(--muted); }
-.c-accent { color: var(--accent); }
 
 /* Dark palette — OS preference or .dark class toggle via Alpine. */
 
@@ -287,7 +209,6 @@ html.dark {
 
 .repo-meta-sep { color: var(--rule2); }
 .repo-meta-dot { color: var(--rule2); }
-.ci-inline { display: inline-flex; align-items: baseline; gap: var(--space-3xs); }
 
 .bookmark-glyph { color: var(--mutedFaint); }
 .bookmark-name { color: var(--accent); }
@@ -585,42 +506,6 @@ html.dark {
 
 .side-more:hover { color: var(--ink); }
 
-/* CI mini list */
-.ci-mini-list {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  display: grid;
-  grid-template-columns: 10px 64px 1fr auto auto;
-  column-gap: var(--space-2xs);
-  row-gap: 0;
-  align-items: baseline;
-  line-height: 1.85;
-}
-
-.ci-mini-row { display: contents; }
-
-.ci-mini-link {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.ci-mini-branch {
-  color: var(--accent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ci-mini-age {
-  color: var(--mutedFaint);
-  white-space: nowrap;
-}
-
-.ci-mini-dur {
-  color: var(--muted);
-  white-space: nowrap;
-}
-
 /* Recent changes list */
 .change-mini-list { }
 
@@ -663,59 +548,6 @@ html.dark {
 
 .change-mini-desc-link:hover {
   color: var(--accent);
-}
-
-/* ── CI run list (full page) ───────────────────────────────────── */
-
-.ci-run-list {
-  padding: var(--space-l) var(--space-xl);
-  min-width: 0;
-}
-
-.ci-run-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2xs);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 2;
-}
-
-.ci-run-row .ci-status-dot {
-  flex-shrink: 0;
-}
-
-.ci-run-branch {
-  color: var(--accent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ci-run-age {
-  color: var(--mutedFaint);
-  white-space: nowrap;
-}
-
-.ci-run-dur {
-  color: var(--muted);
-  white-space: nowrap;
-  margin-left: auto;
-}
-
-/* ── CI run detail ─────────────────────────────────────────────── */
-
-.ci-detail {
-  padding: var(--space-l) var(--space-xl);
-  min-width: 0;
-}
-
-.ci-detail .ci-meta {
-  padding: 0 0 var(--space-s);
-  border-bottom: 1px solid var(--rule);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--muted);
 }
 
 /* ── Config ────────────────────────────────────────────────────── */

@@ -1,6 +1,7 @@
 mod sink;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -8,20 +9,13 @@ use std::rc::Rc;
 use facet::Facet;
 use figue::{self as args, Driver, FigueBuiltins};
 use miette::{IntoDiagnostic, Result, bail};
-use opentelemetry::propagation::TextMapPropagator as _;
-use quire_core::api::SecretResponse;
-use quire_core::ci::bootstrap::Bootstrap;
 use quire_core::ci::event::{Event, EventKind, JobOutcome, RunOutcome};
 use quire_core::ci::pipeline::{self, Pipeline, RunFn};
-use quire_core::ci::run::ApiSession;
 use quire_core::ci::run::RunMeta;
 use quire_core::ci::runtime::{Runtime, RuntimeError, RuntimeEvent, RuntimeHandle};
 use quire_core::fennel::FennelError;
-use quire_core::secret::{Error as SecretError, Result as SecretResult, SecretRegistry};
+use quire_core::secret::SecretRegistry;
 use quire_core::telemetry::{self, FmtMode, MietteLayer};
-use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
-use std::sync::Arc;
-use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 /// Errors from running a job's `run_fn`. Lua errors are re-wrapped
 /// via [`FennelError::from_lua`] so they carry the same source-code
@@ -49,36 +43,11 @@ struct Cli {
     #[facet(args::named, args::short = 'w', default = ".")]
     workspace: PathBuf,
 
-    /// Transport credentials and telemetry settings for
-    /// orchestrator-dispatched runs, sourced from `QUIRE__*` env vars:
-    /// `QUIRE__SERVER_URL`, `QUIRE__RUN_TOKEN`, `QUIRE__SENTRY_DSN`.
-    #[facet(args::config, args::env_prefix = "QUIRE")]
-    quire: QuireConfig,
-
     #[facet(flatten)]
     builtins: FigueBuiltins,
 
     #[facet(args::subcommand)]
     command: Commands,
-}
-
-/// Transport credentials and telemetry settings sourced from `QUIRE__*`
-/// environment variables. Fields can also be overridden via
-/// `--quire.<field>` on the CLI.
-#[derive(Facet)]
-struct QuireConfig {
-    /// Base URL of quire-server, e.g. `http://127.0.0.1:3000`
-    /// (`QUIRE__SERVER_URL`).
-    #[facet(default)]
-    server_url: String,
-
-    /// Bearer token minted at run creation time (`QUIRE__RUN_TOKEN`).
-    #[facet(sensitive, default)]
-    run_token: String,
-
-    /// Sentry DSN for error reporting (`QUIRE__SENTRY_DSN`).
-    #[facet(default)]
-    sentry_dsn: Option<String>,
 }
 
 #[derive(Facet)]
@@ -87,18 +56,13 @@ enum Commands {
     /// Compile and validate a ci.fnl pipeline.
     Validate,
 
-    /// Execute a pipeline dispatched by the orchestrator.
-    ///
-    /// Transport credentials and telemetry settings are supplied via
-    /// `QUIRE__*` environment variables (see top-level `--quire.*`
-    /// options).
+    /// Execute a pipeline locally, deriving the run identity from a
+    /// git directory.
     Run {
         /// Where to send the structured event stream. Accepts:
         ///   `null`   — drop events (default).
         ///   `stdout` — write JSONL to stdout.
-        ///   `<path>` — write JSONL to this file. The orchestrator
-        ///              reads the file post-run to populate `jobs`
-        ///              and `sh` database rows.
+        ///   `<path>` — write JSONL to this file.
         #[facet(args::named, default = "null")]
         events: String,
 
@@ -108,15 +72,11 @@ enum Commands {
         #[facet(args::named, default)]
         out_dir: Option<PathBuf>,
 
-        /// Run in local mode. Derives commit SHA and ref from `--git-dir`
-        /// instead of fetching bootstrap data from the server. Pass
-        /// `QUIRE__SERVER_URL` to use the server API instead.
-        #[facet(args::named, default)]
-        local: bool,
-
-        /// Path to the bare git repo for this run. Required when
-        /// `--local` is set; server-dispatched runs receive this via the
-        /// bootstrap API instead.
+        /// Path to the git dir the run is identified by (e.g.
+        /// `.git`, or a bare repo). The commit SHA and ref are read
+        /// from it.
+        // Optional and checked in `main`: figue exits 0 when a required
+        // arg is missing.
         #[facet(args::named, default)]
         git_dir: Option<PathBuf>,
     },
@@ -197,81 +157,6 @@ impl std::str::FromStr for EventsTarget {
     }
 }
 
-/// HTTP client for quire-server's CI API.
-///
-/// Wraps `reqwest::blocking::Client` with the `Authorization` header
-/// pre-configured and the per-run base URL baked in. Cloning is cheap
-/// (the underlying connection pool is reference-counted).
-struct RunClient {
-    client: reqwest::blocking::Client,
-    base_url: String,
-}
-
-impl RunClient {
-    fn new(session: ApiSession) -> Self {
-        let mut headers = HeaderMap::new();
-        let mut auth = HeaderValue::from_str(&format!("Bearer {}", session.run_token))
-            .expect("auth token contains only ASCII");
-        auth.set_sensitive(true);
-        headers.insert(AUTHORIZATION, auth);
-        Self {
-            client: reqwest::blocking::Client::builder()
-                .default_headers(headers)
-                .build()
-                .expect("failed to build HTTP client"),
-            base_url: format!("{}/api/run", session.server_url),
-        }
-    }
-
-    /// Send an authenticated GET to `{base_url}/{path}` and return the response.
-    ///
-    /// Spawns a dedicated OS thread so `reqwest::blocking` works regardless of
-    /// whether the calling thread holds a Tokio runtime guard (which it does
-    /// during pipeline execution due to Sentry's runtime requirement).
-    fn get(&self, path: &str) -> reqwest::Result<reqwest::blocking::Response> {
-        let url = format!("{}/{}", self.base_url, path);
-        let client = self.client.clone();
-        std::thread::spawn(move || client.get(&url).send())
-            .join()
-            .expect("HTTP thread panicked")
-    }
-
-    /// Fetch the bootstrap payload from the server API.
-    ///
-    /// One-shot: the server marks the bootstrap as fetched after the first
-    /// successful call and returns 410 on any subsequent call.
-    fn fetch_bootstrap(&self) -> Result<(RunMeta, TelemetryContext)> {
-        let bootstrap: Bootstrap =
-            (|| -> reqwest::Result<_> { self.get("bootstrap")?.error_for_status()?.json() })()
-                .into_diagnostic()?;
-        Ok((
-            bootstrap.meta,
-            TelemetryContext {
-                traceparent: bootstrap.traceparent,
-                repo: Some(bootstrap.repo),
-                run_id: Some(bootstrap.run_id),
-            },
-        ))
-    }
-
-    /// Fetch a single secret by name from the server.
-    fn fetch_secret(&self, name: &str) -> SecretResult<String> {
-        let resp = self
-            .get(&format!("secrets/{name}"))
-            .map_err(|e| SecretError::Resolve(Arc::new(e)))?;
-        match resp.status() {
-            s if s.is_success() => resp
-                .json::<SecretResponse>()
-                .map(|r| r.value)
-                .map_err(|e| SecretError::Resolve(Arc::new(e))),
-            reqwest::StatusCode::NOT_FOUND => Err(SecretError::UnknownSecret(name.to_string())),
-            _ => Err(SecretError::Resolve(Arc::new(
-                resp.error_for_status().unwrap_err(),
-            ))),
-        }
-    }
-}
-
 fn main() -> Result<()> {
     miette::set_panic_hook();
 
@@ -290,7 +175,6 @@ fn main() -> Result<()> {
         Commands::Run {
             events,
             out_dir,
-            local,
             git_dir,
         } => {
             let sink: Box<dyn EventSink> = match events.parse::<EventsTarget>().unwrap() {
@@ -312,125 +196,38 @@ fn main() -> Result<()> {
                     (path, Some(DumpLogsOnDrop { dir }))
                 }
             };
-            // Sentry's reqwest transport spawns Tokio tasks for HTTP
-            // sends, so the client must be constructed and dropped from
-            // within a runtime context. A single worker thread is
-            // enough — the main thread does the synchronous pipeline
-            // work and only crosses into Tokio when sentry flushes.
-            let rt = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .enable_all()
-                .build()
-                .into_diagnostic()?;
-            let _enter = rt.enter();
-
-            let session = ApiSession {
-                server_url: cli.quire.server_url,
-                run_token: cli.quire.run_token,
-            };
-            let client = RunClient::new(session.clone());
-
-            // Initialize Sentry and tracing before bootstrap so that a
-            // bootstrap failure (e.g. timeout reaching the server) is
-            // captured. Per-run scope tags that depend on bootstrap
-            // data (sha, ref, repo, run_id) are attached after
-            // `fetch_bootstrap` returns.
-            //
-            // Drop order: `_sentry` flushes first (still inside the
-            // runtime), then `_enter`, then `rt`.
-            let _sentry = cli.quire.sentry_dsn.as_deref().map(init_sentry);
-
             // No type registrations: quire-ci's user-level errors
-            // (CompileError, JobError, FennelError) are no longer logged
-            // at tracing::error, so the miette renderer would never fire
+            // (CompileError, JobError, FennelError) are not logged at
+            // tracing::error, so the miette renderer would never fire
             // for them. The layer stays installed in case future ops
             // errors want to register types.
             let miette_layer = MietteLayer::new();
-            // _tracing_guard must be declared AFTER _sentry so it drops
-            // BEFORE _sentry — OTEL provider flushes spans to Sentry SDK
-            // before the Sentry client flushes to the server.
             let _guard = telemetry::init_telemetry(miette_layer, FmtMode::Plain, None, VERSION)?;
 
-            let (meta, sentry_ctx) = if local {
-                let Some(git_dir) = git_dir else {
-                    bail!("--git-dir is required for local runs");
-                };
-                let sha = git_rev_parse(&git_dir, "HEAD")?;
-                let git_ref = git_symbolic_ref(&git_dir).unwrap_or_else(|_| "@".to_string());
-                let meta = RunMeta {
-                    sha,
-                    r#ref: git_ref,
-                    pushed_at: jiff::Timestamp::now(),
-                };
-                (meta, TelemetryContext::default())
-            } else {
-                client.fetch_bootstrap().inspect_err(|e| {
-                    tracing::error!(error = %e, "bootstrap fetch failed");
-                })?
+            let Some(git_dir) = git_dir else {
+                bail!("--git-dir is required");
             };
-
-            tag_run_scope(&meta, &sentry_ctx);
+            let sha = git_rev_parse(&git_dir, "HEAD")?;
+            let git_ref = git_symbolic_ref(&git_dir).unwrap_or_else(|_| "@".to_string());
+            let meta = RunMeta {
+                sha,
+                r#ref: git_ref,
+                pushed_at: jiff::Timestamp::now(),
+            };
 
             let run_span =
                 tracing::info_span!("quire.ci.run", sha = %meta.sha, r#ref = %meta.r#ref);
-            if let Some(tp) = sentry_ctx.traceparent.as_deref() {
-                let mut extractor = std::collections::HashMap::new();
-                extractor.insert("traceparent".to_string(), tp.to_string());
-                if let Err(error) = run_span.set_parent(
-                    opentelemetry_sdk::propagation::TraceContextPropagator::new()
-                        .extract(&extractor),
-                ) {
-                    tracing::warn!(%error, "failed to attach trace context to run span");
-                }
-            }
             let _run_span = run_span.entered();
 
-            let registry = SecretRegistry::new(move |name| client.fetch_secret(name));
+            // No secret source in local runs: the server transport that
+            // served them was removed pending the CI rearchitecture, so
+            // every `(secret ...)` call resolves to an unknown-secret
+            // error.
+            let registry = SecretRegistry::from(HashMap::new());
 
             run_pipeline(workspace, sink, log_dir, meta, registry)
         }
     }
-}
-
-/// Sentry-only run context from the bootstrap handoff. Every field is
-/// present together (orchestrator-dispatched with a DSN configured) or
-/// absent together (local run, which has no orchestrator). Kept apart
-/// from [`RunMeta`]: `meta` carries push facts the pipeline needs,
-/// these tag observability only.
-#[derive(Default)]
-struct TelemetryContext {
-    traceparent: Option<String>,
-    repo: Option<String>,
-    run_id: Option<String>,
-}
-
-/// Initialize Sentry and tag the scope with `service=quire-ci` so
-/// events from this binary are distinguishable from quire-server's in
-/// the same project. Per-run tags (sha, ref, repo, run_id) are added
-/// later by [`tag_run_scope`] once the bootstrap handoff returns.
-fn init_sentry(dsn: &str) -> sentry::ClientInitGuard {
-    let guard = sentry::init((dsn, telemetry::sentry_client_options(VERSION)));
-    sentry::configure_scope(|scope| {
-        scope.set_tag("service", "quire-ci");
-    });
-    guard
-}
-
-/// Attach per-run tags to the Sentry scope. `repo`, `run_id`, and the
-/// trace context come from the bootstrap handoff and are attached only
-/// when present (absent for local runs); the trace id links both
-/// sides' events onto the same trace.
-fn tag_run_scope(meta: &RunMeta, ctx: &TelemetryContext) {
-    sentry::configure_scope(|scope| {
-        scope.set_tag("sha", &meta.sha);
-        scope.set_tag("ref", &meta.r#ref);
-        if let Some(repo) = &ctx.repo {
-            scope.set_tag("repo", repo);
-        }
-        if let Some(run_id) = &ctx.run_id {
-            scope.set_tag("run_id", run_id);
-        }
-    });
 }
 
 fn git_rev_parse(git_dir: &std::path::Path, rev: &str) -> Result<String> {

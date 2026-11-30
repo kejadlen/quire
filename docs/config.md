@@ -14,8 +14,8 @@ pick up changes.
 |---------------------------|----------------|----------|----------------------------------------------------------|
 | `:port`                   | integer        | no       | TCP port the HTTP server binds to (on `0.0.0.0`). Default: `3000`. |
 | `:host`                   | string         | no       | Hostname used in the clone URL shown in the repo sidebar, e.g. `"quire.local"` renders `https://quire.local/{repo}.git`. |
-| `:sentry :dsn`            | `SecretString` | no       | Sentry DSN for error reporting from both `quire` and `quire-ci`. Omit to disable. |
-| `:secrets`                | table          | no       | Named secrets exposed to `ci.fnl` jobs as `(secret :name)` and referenced by per-repo mirror targets. |
+| `:sentry :dsn`            | `SecretString` | no       | Sentry DSN for error reporting from `quire`. Omit to disable. |
+| `:secrets`                | table          | no       | Named secrets referenced by per-repo mirror targets. Not exposed to `ci.fnl` jobs until the server runs CI again. |
 
 Note: multi-word key names use hyphens, not underscores (kebab-case).
 
