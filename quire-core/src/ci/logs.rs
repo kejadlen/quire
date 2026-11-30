@@ -50,7 +50,7 @@ mod tests {
 
         write_cri_log(&path, &output, "2026-05-06T12:00:00Z").expect("write");
 
-        let contents = std::fs::read_to_string(&path).expect("read");
+        let contents = fs_err::read_to_string(&path).expect("read");
         let lines: Vec<&str> = contents.lines().collect();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].contains("stdout F line one"));
@@ -70,7 +70,7 @@ mod tests {
 
         write_cri_log(&path, &output, "2026-05-06T12:00:00Z").expect("write");
 
-        let contents = std::fs::read_to_string(&path).expect("read");
+        let contents = fs_err::read_to_string(&path).expect("read");
         assert!(contents.contains("stderr F an error"));
     }
 
@@ -87,7 +87,7 @@ mod tests {
 
         write_cri_log(&path, &output, "2026-05-06T12:00:00Z").expect("write");
 
-        let contents = std::fs::read_to_string(&path).expect("read");
+        let contents = fs_err::read_to_string(&path).expect("read");
         assert!(contents.is_empty());
     }
 }

@@ -119,6 +119,7 @@ mod tests {
             run_bare(&["symbolic-ref", "HEAD", "refs/heads/main"]);
         }
 
+        #[expect(clippy::too_many_arguments)]
         fn insert_run(
             &self,
             id: &str,
@@ -446,7 +447,7 @@ mod tests {
             .app()
             .oneshot(
                 Request::builder()
-                    .uri(&format!("/example/ci/{UUID1}"))
+                    .uri(format!("/example/ci/{UUID1}"))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -478,7 +479,7 @@ mod tests {
             .app()
             .oneshot(
                 Request::builder()
-                    .uri(&format!("/example/ci/{UUID1}"))
+                    .uri(format!("/example/ci/{UUID1}"))
                     .body(Body::empty())
                     .unwrap(),
             )

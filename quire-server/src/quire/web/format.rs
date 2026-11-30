@@ -118,7 +118,7 @@ mod tests {
 
     #[test]
     fn format_duration_shows_hours_and_minutes() {
-        assert_eq!(format_duration(Some(0), Some(3665_000)), "1h 1m");
+        assert_eq!(format_duration(Some(0), Some(3_665_000)), "1h 1m");
     }
 
     #[test]

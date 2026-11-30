@@ -811,7 +811,7 @@ mod tests {
 
         let log_path = log_dir.join("jobs").join("go").join("sh-1.log");
         assert!(log_path.exists(), "expected sh-1.log at {log_path:?}");
-        let contents = std::fs::read_to_string(&log_path).expect("read log");
+        let contents = fs_err::read_to_string(&log_path).expect("read log");
         assert!(
             contents.contains("stdout F hi"),
             "expected stdout line in log, got: {contents:?}"

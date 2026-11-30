@@ -650,7 +650,7 @@ mod tests {
         );
         let errs = validate(jobs).unwrap_err();
         assert!(
-            errs.iter().any(|e| matches!(e, StructureError::Cycle { cycle_jobs, .. } if cycle_jobs.contains(&"a".to_string()) && cycle_jobs.contains(&"b".to_string()))),
+            errs.iter().any(|e| matches!(e, StructureError::Cycle { cycle_jobs, .. } if cycle_jobs.iter().any(|i: &String| i == "a") && cycle_jobs.iter().any(|i: &String| i == "b"))),
             "should report a cycle involving a and b: {errs:?}"
         );
     }
