@@ -222,6 +222,29 @@ pub enum FmtMode {
     AutoJson,
 }
 
+/// Crates between a `tracing` call and sentry-tracing's stack capture. Sentry
+/// titles an issue after its innermost in-app frame, so these must not count as
+/// in-app. Each appears twice because sentry-backtrace only strips 16-digit
+/// `[hash]` crate disambiguators, and v0 symbols drop leading zeros from them.
+const CAPTURE_PATH_CRATES: &[&str] = &[
+    "backtrace::",
+    "backtrace[",
+    "sentry_backtrace::",
+    "sentry_backtrace[",
+    "sentry_core::",
+    "sentry_core[",
+    "sentry_tracing::",
+    "sentry_tracing[",
+    "tracing::",
+    "tracing[",
+    "tracing_core::",
+    "tracing_core[",
+    "tracing_log::",
+    "tracing_log[",
+    "tracing_subscriber::",
+    "tracing_subscriber[",
+];
+
 /// Common Sentry [`ClientOptions`] with the [`before_send`] hook pre-wired
 /// to attach miette renderings.
 ///
@@ -234,6 +257,7 @@ pub fn sentry_client_options(release: &'static str) -> sentry::ClientOptions {
     let mut options = sentry::ClientOptions::default();
     options.release = Some(release.into());
     options.attach_stacktrace = true;
+    options.in_app_exclude = CAPTURE_PATH_CRATES.to_vec();
     options.before_send = Some(std::sync::Arc::new(before_send));
     options
 }
@@ -428,6 +452,38 @@ mod tests {
             .flat_map(|s| &s.frames)
             .count();
         assert!(frames > 0, "event has no stack frames: {event:?}");
+    }
+
+    #[test]
+    fn error_events_are_titled_by_the_logging_call() {
+        let subscriber = tracing_subscriber::registry().with(sentry_tracing::layer());
+        let events = tracing::subscriber::with_default(subscriber, || {
+            sentry::test::with_captured_events_options(
+                || {
+                    let err = std::io::Error::other("boom");
+                    tracing::error!(error = &err as &(dyn std::error::Error + 'static), "failed");
+                },
+                // The test client skips the integration that marks frames in-app.
+                sentry::apply_defaults(sentry_client_options("test")),
+            )
+        });
+
+        let [event] = events.as_slice() else {
+            panic!("expected one event, got {events:?}");
+        };
+        let innermost_in_app = event
+            .exception
+            .iter()
+            .filter_map(|e| e.stacktrace.as_ref())
+            .flat_map(|s| &s.frames)
+            .filter(|f| f.in_app == Some(true))
+            .filter_map(|f| f.function.as_deref())
+            .last();
+        assert!(
+            innermost_in_app
+                .is_some_and(|f| f.contains("error_events_are_titled_by_the_logging_call")),
+            "innermost in-app frame is {innermost_in_app:?}"
+        );
     }
 
     #[test]
