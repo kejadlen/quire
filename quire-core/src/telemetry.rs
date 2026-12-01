@@ -222,29 +222,6 @@ pub enum FmtMode {
     AutoJson,
 }
 
-/// Crates between a `tracing` call and sentry-tracing's stack capture. Sentry
-/// titles an issue after its innermost in-app frame, so these must not count as
-/// in-app. Each appears twice because sentry-backtrace only strips 16-digit
-/// `[hash]` crate disambiguators, and v0 symbols drop leading zeros from them.
-const CAPTURE_PATH_CRATES: &[&str] = &[
-    "backtrace::",
-    "backtrace[",
-    "sentry_backtrace::",
-    "sentry_backtrace[",
-    "sentry_core::",
-    "sentry_core[",
-    "sentry_tracing::",
-    "sentry_tracing[",
-    "tracing::",
-    "tracing[",
-    "tracing_core::",
-    "tracing_core[",
-    "tracing_log::",
-    "tracing_log[",
-    "tracing_subscriber::",
-    "tracing_subscriber[",
-];
-
 /// Common Sentry [`ClientOptions`] with the [`before_send`] hook pre-wired
 /// to attach miette renderings.
 ///
@@ -257,7 +234,9 @@ pub fn sentry_client_options(release: &'static str) -> sentry::ClientOptions {
     let mut options = sentry::ClientOptions::default();
     options.release = Some(release.into());
     options.attach_stacktrace = true;
-    options.in_app_exclude = CAPTURE_PATH_CRATES.to_vec();
+    // Without a `::`, this also matches symbols whose crate name carries a
+    // `[hash]` disambiguator.
+    options.in_app_include = vec!["quire"];
     options.before_send = Some(std::sync::Arc::new(before_send));
     options
 }
