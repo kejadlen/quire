@@ -2,6 +2,8 @@
 
 use askama::Template;
 
+pub use super::preview::PageMeta;
+
 /// The build version, exposed to every template for the footer.
 fn pkg_version() -> &'static str {
     env!("QUIRE_VERSION")
@@ -128,6 +130,8 @@ pub struct ListedRepo {
 #[derive(Template)]
 #[template(path = "repo_home.html")]
 pub struct RepoHomeTemplate {
+    /// Link-preview (Open Graph) tags.
+    pub meta: PageMeta,
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
     pub head: Option<HeadInfo>,
@@ -211,6 +215,8 @@ impl ConfigTemplate {
 #[derive(Template)]
 #[template(path = "tree.html")]
 pub struct TreeTemplate {
+    /// Link-preview (Open Graph) tags.
+    pub meta: PageMeta,
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
     pub archived: bool,
@@ -301,6 +307,8 @@ impl TreeEntry {
 #[derive(Template)]
 #[template(path = "commit.html")]
 pub struct CommitTemplate {
+    /// Link-preview (Open Graph) tags.
+    pub meta: PageMeta,
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
     pub archived: bool,
@@ -344,6 +352,8 @@ pub struct CommitParent {
 #[derive(Template)]
 #[template(path = "log.html")]
 pub struct LogTemplate {
+    /// Link-preview (Open Graph) tags.
+    pub meta: PageMeta,
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
     pub archived: bool,
@@ -382,6 +392,8 @@ impl ErrorTemplate {
 #[derive(Template)]
 #[template(path = "file.html")]
 pub struct FileViewTemplate {
+    /// Link-preview (Open Graph) tags.
+    pub meta: PageMeta,
     pub repo: String,
     pub crumbs: Option<Vec<Crumb>>,
     pub archived: bool,

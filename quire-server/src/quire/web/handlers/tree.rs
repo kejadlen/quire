@@ -1,13 +1,15 @@
 //! Handler for the repository tree browser and file (blob) view.
 
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
 use super::super::db;
 use super::super::error::WebError;
+use super::super::preview::{self, LineRange};
 use super::super::templates::{
-    CommitId, Crumb, FileViewTemplate, TreeEntry, TreeEntryKind, TreeTemplate, nav_sections,
+    CommitId, Crumb, FileViewTemplate, PageMeta, TreeEntry, TreeEntryKind, TreeTemplate,
+    nav_sections,
 };
 use super::git::RepoView;
 use super::render;
@@ -18,20 +20,32 @@ pub async fn tree_view(
     TreeRootPath { repo }: TreeRootPath,
     State(quire): State<Quire>,
 ) -> Result<Response, WebError> {
-    tree_or_file_at_path(quire, repo, String::new()).await
+    tree_or_file_at_path(quire, repo, String::new(), None).await
+}
+
+/// Query parameters on tree/file URLs.
+#[derive(serde::Deserialize)]
+pub struct TreeQuery {
+    /// Selected lines in a file view (`42` or `10-20`). The browser keeps
+    /// the selection in the `#L…` fragment, which never reaches the server;
+    /// file-view.js mirrors it here so link unfurlers can show a snippet.
+    lines: Option<String>,
 }
 
 pub async fn tree_view_path(
     TreePath { repo, path }: TreePath,
+    Query(query): Query<TreeQuery>,
     State(quire): State<Quire>,
 ) -> Result<Response, WebError> {
-    tree_or_file_at_path(quire, repo, path).await
+    let lines = query.lines.as_deref().and_then(LineRange::parse);
+    tree_or_file_at_path(quire, repo, path, lines).await
 }
 
 async fn tree_or_file_at_path(
     quire: Quire,
     repo: String,
     path: String,
+    lines: Option<LineRange>,
 ) -> Result<Response, WebError> {
     let repo_display = repo.trim_end_matches(".git").to_string();
     let repo_name = db::resolve_repo_name(&repo);
@@ -61,7 +75,17 @@ async fn tree_or_file_at_path(
     Ok(match result {
         Ok((tree_data, recent_changes)) => {
             let crumbs = build_tree_crumbs(&repo_display, &path);
+            let (url_path, title) = if path.is_empty() {
+                (format!("/{repo_display}/tree"), repo_display.clone())
+            } else {
+                (
+                    format!("/{repo_display}/tree/{path}"),
+                    format!("{path}/ · {repo_display}"),
+                )
+            };
+            let meta = PageMeta::new(&quire.config.host, &url_path, title, "");
             let tmpl = TreeTemplate {
+                meta,
                 sections: nav_sections(&repo_display, "tree"),
                 repo: repo_display,
                 crumbs: Some(crumbs),
@@ -77,7 +101,9 @@ async fn tree_or_file_at_path(
         Err(file_data) => {
             let crumbs = build_file_crumbs(&repo_display, &path);
             let line_nums: Vec<usize> = (1..=file_data.line_count).collect();
+            let meta = file_meta(&quire.config.host, &repo_display, &path, &file_data, lines);
             let tmpl = FileViewTemplate {
+                meta,
                 sections: nav_sections(&repo_display, "tree"),
                 repo: repo_display.clone(),
                 crumbs: Some(crumbs),
@@ -209,6 +235,36 @@ fn read_tree_data(reader: &RepoView<'_>, path: &str) -> Option<TreeData> {
 
 // ── File (blob) view ───────────────────────────────────────────
 
+/// Preview metadata for a file: the selected lines as a snippet when a
+/// range is given, otherwise a one-line summary of the file.
+fn file_meta(
+    host: &str,
+    repo: &str,
+    path: &str,
+    file: &FileData,
+    lines: Option<LineRange>,
+) -> PageMeta {
+    let url_path = format!("/{repo}/tree/{path}");
+    match lines.and_then(|r| r.clamp(file.line_count)) {
+        Some(range) => PageMeta::new(
+            host,
+            &format!("{url_path}?lines={}", range.label()),
+            format!("{path}:{} · {repo}", range.label()),
+            &preview::snippet(&file.text, range),
+        ),
+        None => {
+            let mut description = format!("{} lines · {}", file.line_count, file.language);
+            if !file.last_change_msg.is_empty() {
+                description.push_str(&format!(
+                    " · last change: {} ({})",
+                    file.last_change_msg, file.last_change_age
+                ));
+            }
+            PageMeta::new(host, &url_path, format!("{path} · {repo}"), &description)
+        }
+    }
+}
+
 struct FileData {
     bookmark: String,
     head: CommitId,
@@ -223,6 +279,8 @@ struct FileData {
     encoding: String,
     line_ending: String,
     lines: Vec<String>,
+    /// The blob as rendered, for building preview snippets.
+    text: String,
 }
 
 fn build_file_crumbs(repo: &str, path: &str) -> Vec<Crumb> {
@@ -288,6 +346,7 @@ fn read_file_data(reader: &RepoView<'_>, path: &str) -> Option<FileData> {
         encoding: encoding.to_string(),
         line_ending: line_ending.to_string(),
         lines,
+        text: blob,
     })
 }
 

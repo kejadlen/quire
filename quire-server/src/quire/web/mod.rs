@@ -6,6 +6,7 @@ pub mod db;
 pub mod error;
 pub mod format;
 pub mod handlers;
+pub mod preview;
 pub mod templates;
 
 use axum::{Router, routing::get};

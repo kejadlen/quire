@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
 use super::super::error::WebError;
-use super::super::templates::{CommitId, CommitParent, CommitTemplate, nav_sections};
+use super::super::templates::{CommitId, CommitParent, CommitTemplate, PageMeta, nav_sections};
 use super::git::RepoView;
 use super::render;
 use crate::Quire;
@@ -104,7 +104,19 @@ pub async fn commit_view(
     } else {
         change_id.as_str()
     };
+    let meta_description = if body.trim().is_empty() {
+        format!("{author} committed {sha_short}")
+    } else {
+        format!("{author} committed {sha_short}\n\n{}", body.trim())
+    };
+    let meta = PageMeta::new(
+        &quire.config.host,
+        &format!("/{repo_display}/commits/{sha}"),
+        format!("{subject} · {repo_display}"),
+        &meta_description,
+    );
     let tmpl = CommitTemplate {
+        meta,
         sections: nav_sections(&repo_display, "log"),
         repo: repo_display,
         crumbs: None,
