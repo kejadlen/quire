@@ -2,6 +2,10 @@
 
 {% block title %}commit · {{ repo }} · {{ sha_short }}{% endblock %}
 
+{% block meta %}
+{% include "_meta.html" %}
+{%- endblock %}
+
 {% block nav %}
 {% include "_nav.html" %}
 {% endblock %}
