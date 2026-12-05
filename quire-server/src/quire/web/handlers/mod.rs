@@ -488,6 +488,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn commit_view_meta_appends_body_paragraph() {
+        let env = TestEnv::new();
+        env.populate_repo("hello.txt", "alpha\n");
+        let bare = env.quire.repos_dir().join("example.git");
+        let work = tempfile::tempdir().expect("workdir");
+        git(work.path(), &["clone", bare.to_str().expect("utf-8"), "."]);
+        git(work.path(), &["config", "user.email", "test@example.com"]);
+        git(work.path(), &["config", "user.name", "Test"]);
+        git(
+            work.path(),
+            &["commit", "--allow-empty", "-m", "subject", "-m", "the body"],
+        );
+        git(work.path(), &["push", "origin", "HEAD:main"]);
+        let out = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(work.path())
+            .output()
+            .expect("rev-parse");
+        let sha = String::from_utf8(out.stdout).expect("utf-8");
+        let sha = sha.trim();
+
+        let html = get_html(&env, &format!("/example/commits/{sha}")).await;
+        assert!(
+            html.contains(&format!(
+                "content=\"Test committed {}\n\nthe body\"",
+                &sha[..8]
+            )),
+            "body paragraph missing: {html}"
+        );
+    }
+
+    #[tokio::test]
     async fn file_view_renders_line_anchors_and_script() {
         let env = TestEnv::new();
         env.populate_repo("hello.txt", "alpha\nbeta\n");

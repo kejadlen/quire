@@ -104,11 +104,13 @@ pub async fn commit_view(
     } else {
         change_id.as_str()
     };
-    let meta_description = if body.trim().is_empty() {
-        format!("{author} committed {sha_short}")
-    } else {
-        format!("{author} committed {sha_short}\n\n{}", body.trim())
-    };
+    // Byline, then the body as its own paragraph when there is one.
+    let byline = format!("{author} committed {sha_short}");
+    let meta_description = [byline.as_str(), body.trim()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
     let meta = PageMeta::new(
         &quire.config.host,
         &format!("/{repo_display}/commits/{sha}"),
