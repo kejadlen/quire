@@ -5,7 +5,7 @@ use axum::response::{Redirect, Response};
 
 use super::super::db;
 use super::super::error::WebError;
-use super::super::templates::{RepoHomeTemplate, nav_sections};
+use super::super::templates::{PageMeta, RepoHomeTemplate, nav_sections};
 use super::git::RepoView;
 use super::render;
 use crate::Quire;
@@ -36,7 +36,18 @@ pub async fn repo_home(
     })
     .await?;
 
+    let description = head
+        .as_ref()
+        .map(|h| format!("Latest change: {} ({})", h.description, h.age))
+        .unwrap_or_default();
+    let meta = PageMeta::new(
+        &quire.config.host,
+        &format!("/{repo_display}"),
+        repo_display.clone(),
+        &description,
+    );
     let tmpl = RepoHomeTemplate {
+        meta,
         sections: nav_sections(&repo_display, "overview"),
         repo: repo_display,
         crumbs: None,

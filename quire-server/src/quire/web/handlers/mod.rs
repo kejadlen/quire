@@ -383,6 +383,143 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn repo_pages_carry_open_graph_tags() {
+        let env = TestEnv::new();
+        env.populate_repo("README.md", "# example\n");
+
+        for uri in REPO_PAGES {
+            let html = get_html(&env, uri).await;
+            assert!(
+                html.contains(r#"<meta property="og:title""#),
+                "og:title missing on {uri}"
+            );
+            assert!(
+                html.contains(r#"<meta name="twitter:card" content="summary">"#),
+                "twitter:card missing on {uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn file_view_meta_summarizes_whole_file() {
+        let env = TestEnv::new();
+        env.populate_repo("src/lib.rs", "fn a() {}\nfn b() {}\n");
+
+        let html = get_html(&env, "/example/tree/src/lib.rs").await;
+        assert!(
+            html.contains(r#"<meta property="og:title" content="src/lib.rs · example">"#),
+            "file title missing"
+        );
+        assert!(
+            html.contains(
+                r#"<meta property="og:url" content="https://quire/example/tree/src/lib.rs">"#
+            ),
+            "canonical url missing"
+        );
+        assert!(
+            html.contains(r#"content="2 lines · rust · last change: seed ("#),
+            "summary description missing"
+        );
+    }
+
+    #[tokio::test]
+    async fn file_view_meta_shows_selected_lines() {
+        let env = TestEnv::new();
+        env.populate_repo(
+            "main.rs",
+            "fn main() {\n    let x = \"<hi>\";\n    run(x);\n}\n",
+        );
+
+        let html = get_html(&env, "/example/tree/main.rs?lines=3-2").await;
+        assert!(
+            html.contains(r#"<meta property="og:title" content="main.rs:2-3 · example">"#),
+            "range title missing"
+        );
+        assert!(
+            html.contains(r#"content="https://quire/example/tree/main.rs?lines=2-3""#),
+            "range url missing"
+        );
+        assert!(
+            html.contains(
+                "<meta property=\"og:description\" content=\"let x = &#34;&#60;hi&#62;&#34;;\nrun(x);\">"
+            ),
+            "snippet missing or unescaped: {html}"
+        );
+    }
+
+    #[tokio::test]
+    async fn file_view_ignores_out_of_range_lines() {
+        let env = TestEnv::new();
+        env.populate_repo("hello.txt", "alpha\nbeta\n");
+
+        let html = get_html(&env, "/example/tree/hello.txt?lines=9").await;
+        assert!(
+            html.contains(r#"content="hello.txt · example""#),
+            "fell back to file title"
+        );
+        let html = get_html(&env, "/example/tree/hello.txt?lines=junk").await;
+        assert!(
+            html.contains(r#"content="hello.txt · example""#),
+            "fell back on bad param"
+        );
+    }
+
+    #[tokio::test]
+    async fn commit_view_meta_uses_subject() {
+        let env = TestEnv::new();
+        env.populate_repo("hello.txt", "alpha\n");
+        let sha = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(env.quire.repos_dir().join("example.git"))
+            .output()
+            .expect("rev-parse");
+        let sha = String::from_utf8(sha.stdout).expect("utf-8");
+        let sha = sha.trim();
+
+        let html = get_html(&env, &format!("/example/commits/{sha}")).await;
+        assert!(
+            html.contains(r#"<meta property="og:title" content="seed · example">"#),
+            "commit title missing"
+        );
+        assert!(
+            html.contains(&format!(r#"content="Test committed {}""#, &sha[..8])),
+            "commit description missing"
+        );
+    }
+
+    #[tokio::test]
+    async fn commit_view_meta_appends_body_paragraph() {
+        let env = TestEnv::new();
+        env.populate_repo("hello.txt", "alpha\n");
+        let bare = env.quire.repos_dir().join("example.git");
+        let work = tempfile::tempdir().expect("workdir");
+        git(work.path(), &["clone", bare.to_str().expect("utf-8"), "."]);
+        git(work.path(), &["config", "user.email", "test@example.com"]);
+        git(work.path(), &["config", "user.name", "Test"]);
+        git(
+            work.path(),
+            &["commit", "--allow-empty", "-m", "subject", "-m", "the body"],
+        );
+        git(work.path(), &["push", "origin", "HEAD:main"]);
+        let out = std::process::Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(work.path())
+            .output()
+            .expect("rev-parse");
+        let sha = String::from_utf8(out.stdout).expect("utf-8");
+        let sha = sha.trim();
+
+        let html = get_html(&env, &format!("/example/commits/{sha}")).await;
+        assert!(
+            html.contains(&format!(
+                "content=\"Test committed {}\n\nthe body\"",
+                &sha[..8]
+            )),
+            "body paragraph missing: {html}"
+        );
+    }
+
+    #[tokio::test]
     async fn file_view_renders_line_anchors_and_script() {
         let env = TestEnv::new();
         env.populate_repo("hello.txt", "alpha\nbeta\n");

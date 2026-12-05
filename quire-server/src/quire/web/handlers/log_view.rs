@@ -4,7 +4,7 @@ use axum::extract::State;
 use axum::response::Response;
 
 use super::super::error::WebError;
-use super::super::templates::{CommitId, LogTemplate, nav_sections};
+use super::super::templates::{CommitId, LogTemplate, PageMeta, nav_sections};
 use super::git::RepoView;
 use super::render;
 use crate::Quire;
@@ -32,7 +32,14 @@ pub async fn log_view(
     })
     .await?;
 
+    let meta = PageMeta::new(
+        &quire.config.host,
+        &format!("/{repo_display}/log"),
+        format!("log · {repo_display}"),
+        &format!("Recent changes on {bookmark}"),
+    );
     let tmpl = LogTemplate {
+        meta,
         sections: nav_sections(&repo_display, "log"),
         repo: repo_display,
         crumbs: None,

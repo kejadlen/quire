@@ -6,6 +6,10 @@
 // gutter aligned, and selection is a class instead of geometry.
 // Without JS (or before this runs), the gutter numbers carry the ids, so
 // #L42 still jumps natively.
+//
+// Selecting lines also mirrors the range into a ?lines= query parameter
+// (?lines=10-20#L10-L20). Fragments never reach the server, so this is
+// what lets Slack/Discord link previews show the selected snippet.
 (function () {
   "use strict";
 
@@ -69,7 +73,7 @@
     var num = document.createElement("a");
     num.className = "code-line-num";
     num.id = "L" + n;
-    num.href = "#L" + n;
+    num.href = "?lines=" + n + "#L" + n;
     num.dataset.line = n;
     num.textContent = n;
     var content = document.createElement("span");
@@ -105,8 +109,23 @@
     applySelection(true);
   }
 
+  // Fallback for links that carry ?lines= but no fragment.
+  function parseQuery(search) {
+    var m = /[?&]lines=(\d+)(?:-(\d+))?(?:&|$)/.exec(search);
+    if (!m) return null;
+    return parseHash("#L" + m[1] + (m[2] === undefined ? "" : "-L" + m[2]));
+  }
+
+  // The URL for a selection: query for the server, fragment for the page.
+  function selectionUrl(a, b) {
+    var range = a === b ? String(a) : a + "-" + b;
+    var hash = a === b ? "#L" + a : "#L" + a + "-L" + b;
+    return window.location.pathname + "?lines=" + range + hash;
+  }
+
   function applySelection(initial) {
-    var sel = parseHash(window.location.hash);
+    var sel =
+      parseHash(window.location.hash) || parseQuery(window.location.search);
     var start = 0;
     var end = -1;
     if (sel && sel.start <= rows.length) {
@@ -136,16 +155,14 @@
     // would scroll the clicked line under the viewport edge.
     ev.preventDefault();
     var line = parseInt(num.dataset.line, 10);
-    var hash;
+    var url;
     if (ev.shiftKey && anchorLine !== null) {
-      var a = Math.min(anchorLine, line);
-      var b = Math.max(anchorLine, line);
-      hash = a === b ? "#L" + a : "#L" + a + "-L" + b;
+      url = selectionUrl(Math.min(anchorLine, line), Math.max(anchorLine, line));
     } else {
       anchorLine = line;
-      hash = "#L" + line;
+      url = selectionUrl(line, line);
     }
-    history.pushState(null, "", hash);
+    history.pushState(null, "", url);
     applySelection(false);
   });
 
