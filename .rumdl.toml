@@ -1,0 +1,22 @@
+# Markdown lint and format config for rumdl.
+# `just fmt` fixes; `just lint` checks.
+
+[global]
+exclude = ["target"]
+
+# Prose is a mix of wrapped and unwrapped paragraphs; don't police line
+# length.
+[MD013]
+enabled = false
+
+# Pad tables so they read as a grid in plaintext, not just rendered. A table
+# whose aligned rows would pass 120 columns stays compact instead, so it
+# doesn't turn into a wall under soft wrap.
+[MD060]
+enabled = true
+style = "aligned"
+max-width = 120
+
+# CLAUDE.md is a one-line pointer to AGENTS.md, not a document.
+[per-file-ignores]
+"CLAUDE.md" = ["MD041"]

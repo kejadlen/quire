@@ -22,10 +22,10 @@ The **host** does auth and network plumbing. The **container** is pure quire.
 
 **Access matrix:**
 
-| Request state         | SSH (git push/pull) | Web: repos & history | Web: CI run logs |
-|-----------------------|---------------------|----------------------|------------------|
-| Authenticated         | yes                 | yes                  | yes              |
-| Unauthenticated       | yes (via sshd keys) | yes (public repos)   | no               |
+| Request state   | SSH (git push/pull) | Web: repos & history | Web: CI run logs |
+| --------------- | ------------------- | -------------------- | ---------------- |
+| Authenticated   | yes                 | yes                  | yes              |
+| Unauthenticated | yes (via sshd keys) | yes (public repos)   | no               |
 
 Repo content is public by default because most of it ends up on GitHub anyway. CI logs require auth because "my CI never prints secrets" is easy to break (env values echoed by a misbehaving script, stack traces with file paths, dependency debug output). Per-repo opt-ins cover the exceptions: `(private true)` for repos that should require auth even to browse; `(public_runs true)` for repos where build status is worth publishing.
 
@@ -41,7 +41,7 @@ Stripping is load-bearing: without it, anyone could impersonate anyone by settin
 
 One volume mounted into the container:
 
-```
+```text
 /var/quire/
   quire.db                       # SQLite database
   repos/
@@ -139,10 +139,15 @@ Send failures (SMTP down, auth rejected, etc.) are logged but don't block anythi
 ## Open questions
 
 - **CI network policy.** Default on (you'll want it for `cargo`, `npm`), with a per-pipeline `(network false)` opt-out. Or default off with explicit `(network true)`? Default on is more ergonomic; default off is more principled. Under Nix the answer may fall out of the execution shape: the Nix build sandbox is network-off by construction. See [`ci/design.md`](./ci/design.md#execution-under-nix).
+
 - **Artifact size limits.** Probably want a per-run cap (1 GB?) and a per-repo cap (10 GB?). Values TBD after real use.
+
 - **Push-time feedback for CI.** When post-receive kicks off CI, should the push block until the run starts (not completes)? Probably yes, so the client sees "CI run #42 queued" in push output.
+
 - **Backup story.** `tar` the data volume. Secrets referenced from the volume travel with the backup — convenient but also means the backup is sensitive. Worth thinking about encryption-at-rest for the backup, not just the source volume. Defer, but don't forget.
+
 - **`docker exec` performance.** Each git push spawns a new `docker exec`. Container startup is not involved (the container is already running), but there's still some latency — tens to hundreds of milliseconds. Probably fine for interactive use, possibly noticeable if something scripts many pushes. Measure, don't optimize preemptively.
+
 - **Reverse-proxy auth scheme.** Which auth mechanism does the proxy actually run? Candidates:
   - HTTP basic — simplest, but the login UI is the browser's ugly default dialog.
   - Caddy's built-in `basic_auth` — same UI, slightly cleaner config.
@@ -150,7 +155,9 @@ Send failures (SMTP down, auth rejected, etc.) are logged but don't block anythi
   - GitHub OAuth via oauth2-proxy — nice "sign in with GitHub" flow, ties identity to something real.
 
   Leaning basic auth for v1 — it's ugly but trivial, and "my password is a 40-character string in 1Password" is fine at single-user scale. Can swap to OAuth later without changing quire at all.
+
 - **SMTP credentials** (when notifications land). Global config holds SMTP user + password. Storing in `config.fnl` plain-text is fine for a personal instance where the volume is trusted, but worth noting: anyone who reads the volume can read the password. Alternatives: env var (fine, same trust boundary), file outside the volume that the container reads on startup (marginal), actually encrypt (overkill for this). Lean: plain in `config.fnl`, document the trust assumption.
+
 - **Notification deduplication** (when notifications land). If CI is flaky and the same build fails twice in a row, that's two emails. If it fails ten times, that's ten. Probably fine at personal scale (flaky CI is itself a problem worth noticing), but if it becomes annoying, add simple per-event throttling ("don't send the same event for this repo more than once per N minutes"). Defer; fix if it's actually a nuisance.
 
 ## Post-baseline wishlist

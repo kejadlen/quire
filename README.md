@@ -24,7 +24,7 @@ Quire requires explicit repository creation — repos are not created automatica
 
 Create the bare repo on the server:
 
-```
+```sh
 ssh git@host quire repo new foo.git
 ```
 
@@ -32,7 +32,7 @@ Names must end in `.git`. One level of grouping is supported: `work/foo.git` is 
 
 Then add the remote and push:
 
-```
+```sh
 jj git remote add origin git@host:foo.git
 jj git push
 ```
@@ -65,7 +65,7 @@ Quire holds to a few principles:
 
 Quire's data lives under one volume:
 
-```
+```text
 /var/quire/
   quire.db         SQLite database: CI run, job, and sh state
   repos/           bare git repos; per-repo config lives in-tree at .quire/config.fnl

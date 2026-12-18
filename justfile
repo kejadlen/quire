@@ -2,9 +2,13 @@ default: all
 
 fmt:
     cargo fmt --all
+    rumdl fmt .
 
 check:
     cargo check --workspace
+
+lint:
+    rumdl check .
 
 clippy:
     cargo clippy --workspace -- -D warnings
@@ -81,7 +85,7 @@ mutants:
 dev:
     fd -e rs -e html -e css -e toml --exclude target | entr -rc cargo run -p quire-server --features dev -- serve --dev
 
-all: fmt clippy test
+all: fmt lint clippy test
 
 install:
     cargo install --locked --path quire-server

@@ -27,7 +27,7 @@ A pipeline doesn't declare its toolchain. It comes from the repo's `flake.nix`, 
 
 ## The `job` primitive
 
-```
+```fennel
 (job id inputs run)
 ```
 
@@ -43,7 +43,7 @@ If a fourth concept ever genuinely needs to be expressible at the job level (tim
 
 ## Inputs
 
-```
+```fennel
 [:quire/push :compute-version]
 ```
 
@@ -57,7 +57,7 @@ The dependency graph is *derived* from the inputs list. No separate `:needs` fie
 
 Run-fns receive the runtime table as their argument. The runtime table dispatches `sh`, `secret`, and `jobs` via its `__index` metatable:
 
-```
+```fennel
 (fn [{: sh : jobs}]
   (let [push (jobs :quire/push)]
     (sh ["git" "checkout" push.sha])))
@@ -69,7 +69,7 @@ The `runtime.` prefix is a visible explicit-context marker so reviewers can grep
 
 When a run-fn destructures several primitives, use a `let` to pull them from the runtime argument:
 
-```
+```fennel
 (job :test [:quire/push]
   (fn [{: sh : jobs}]
     (let [push (jobs :quire/push)]
@@ -82,7 +82,7 @@ When a run-fn destructures several primitives, use a `let` to pull them from the
 
 For v1, the only source is `:quire/push`. Outputs:
 
-```
+```fennel
 {:sha             "abc123..."
  :ref             "refs/heads/main"
  :branch          "main"           ; nil if the ref is a tag
@@ -95,7 +95,7 @@ For v1, the only source is `:quire/push`. Outputs:
 
 Every push to any ref fires a run that includes every job whose transitive inputs include `:quire/push`. Filtering "which pushes do I care about" happens inside `run` — return `nil` to skip:
 
-```
+```fennel
 (job :test-main [:quire/push]
   (fn [{: jobs : sh}]
     (let [push (jobs :quire/push)]
@@ -117,7 +117,7 @@ This means **every push starts a run**, even if no job's predicate matches. Skip
 
 Source types that need configuration — cron schedules, webhook paths — can't be expressed as bare keywords. The planned shape is a constructor call returning a value the runner recognizes:
 
-```
+```fennel
 (job :nightly-audit [(cron :daily)]
   (fn [{: jobs}]
     (let [tick (jobs :cron)] ...)))
@@ -156,7 +156,7 @@ That's the whole contract. No sugar layer, no introspection, no defaulting. The 
 
 Inside `run`, the function receives the **runtime table** as its argument. The most important primitive is `(sh cmd opts?)`, which runs a command in the run's environment and returns a result table:
 
-```
+```fennel
 (job :test [:quire/push]
   (fn [{: jobs : sh}]
     (let [push (jobs :quire/push)]
@@ -166,7 +166,7 @@ Inside `run`, the function receives the **runtime table** as its argument. The m
 
 `(sh ...)` returns `{:exit :stdout :stderr :cmd}`. The run-fn can branch on that — checking exit, parsing stdout, deciding whether to issue follow-up commands. That dynamism is the whole reason ci.fnl is Fennel and not YAML:
 
-```
+```fennel
 (job :test-and-package [:quire/push]
   (fn [{: jobs : sh}]
     (let [push (jobs :quire/push)]
@@ -217,7 +217,7 @@ The execute VM is to be sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the
 
 ## A worked example
 
-```
+```fennel
 (local ci (require :quire.ci))
 
 ;; Test on every push to main

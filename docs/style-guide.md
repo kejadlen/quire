@@ -50,7 +50,7 @@ These terms are load-bearing — use them consistently in copy, labels, and
 component names.
 
 | Term | Meaning | UI treatment |
-|---|---|---|
+| --- | --- | --- |
 | **change** | jj's stable identity across rewrites. 8-char letter id. | First 4 chars in `accent`, last 4 in `muted`. Monospace. |
 | **commit** | Underlying git commit-id. 8-char hex. | `mutedFaint`, monospace. Secondary to change-id. |
 | **bookmark** | jj's branches. | Pill prefixed with `※`. Label in `accent`. |
@@ -87,17 +87,17 @@ path, a ref) is mono.
 
 ### Scale
 
-| Token | Size | Line-height | Used for |
-|---|---|---|---|
-| `display` | 28px | 1.2 | Page-level h1 in README |
-| `h2` | 19px | 1.3 | Section headings in prose |
-| `body` | 16px | 1.72 | README and long-form prose |
-| `ui` | 15px | 1.6 | Default UI text |
-| `meta` | 13px | 1.6 | Top-nav, breadcrumbs |
-| `mono-md` | 12.5px | 1.6 | Bookmarks, CI rows, change rows |
-| `mono-sm` | 11.5–12px | 1.5 | Author, age, secondary mono |
-| `eyebrow` | 11px / `letter-spacing: 1.2px` / uppercase | — | Section labels |
-| `kbd` | 10.5px | — | Keyboard hints |
+| Token     | Size                                       | Line-height | Used for                        |
+| --------- | ------------------------------------------ | ----------- | ------------------------------- |
+| `display` | 28px                                       | 1.2         | Page-level h1 in README         |
+| `h2`      | 19px                                       | 1.3         | Section headings in prose       |
+| `body`    | 16px                                       | 1.72        | README and long-form prose      |
+| `ui`      | 15px                                       | 1.6         | Default UI text                 |
+| `meta`    | 13px                                       | 1.6         | Top-nav, breadcrumbs            |
+| `mono-md` | 12.5px                                     | 1.6         | Bookmarks, CI rows, change rows |
+| `mono-sm` | 11.5–12px                                  | 1.5         | Author, age, secondary mono     |
+| `eyebrow` | 11px / `letter-spacing: 1.2px` / uppercase | —           | Section labels                  |
+| `kbd`     | 10.5px                                     | —           | Keyboard hints                  |
 
 Letter-spacing: `-0.2` to `-0.3` on display-size headings; `+1.2` on
 uppercase eyebrows; `+0.2` to `+0.8` on small caps and labels. Default
@@ -270,7 +270,7 @@ README body should max-width around **720px**, even within a wide column.
 
 A single horizontal band:
 
-```
+```text
 [Q-mark] quire / <repo>            press [?] for shortcuts
 ```
 
@@ -305,7 +305,7 @@ in place of one as primary identity.
 
 Pill, inline:
 
-```
+```text
 [ ※ name @remote +ahead -behind ⚠ ]
 ```
 
@@ -318,7 +318,7 @@ Pill, inline:
 
 Mono 12.5px, line-height 1.8. Each row:
 
-```
+```text
 [KIND   44px][※ name (dotted-underline)            ][+a −b][age]
 ```
 
@@ -331,7 +331,7 @@ Mono 12.5px, line-height 1.8. Each row:
 
 Mono, 12.5px:
 
-```
+```text
 [● 6px dot][#412][change(4)][age          ][duration]
 ```
 
@@ -342,7 +342,7 @@ Mono, 12.5px:
 
 Mono, 12.5px, line-height 1.8, one link per configured mirror remote:
 
-```
+```text
 [github.com/u/r                              ]
 [gitea.example/u/r                           ]
 ```
@@ -390,13 +390,13 @@ A unified diff is a code block (same surface, same left rail) syntax
 highlighted as `diff` — never as the language of the files it touches.
 Colors come from the palette, not from the highlighter's theme:
 
-| Line | Color |
-|---|---|
-| `diff --git …` | `ink`, weight 500 |
-| `index <old>..<new>` blob hashes | `mutedFaint` |
-| `--- a/…` and removed lines | `bad` |
-| `+++ b/…` and added lines | `ok` |
-| `@@ … @@` hunk location | `muted` |
+| Line                             | Color             |
+| -------------------------------- | ----------------- |
+| `diff --git …`                   | `ink`, weight 500 |
+| `index <old>..<new>` blob hashes | `mutedFaint`      |
+| `--- a/…` and removed lines      | `bad`             |
+| `+++ b/…` and added lines        | `ok`              |
+| `@@ … @@` hunk location          | `muted`           |
 
 No tinted line backgrounds — the `+`/`-` prefix carries the distinction
 alongside the color, so the surface stays a plain page. Highlighting is
@@ -433,15 +433,15 @@ it sits inside a SideBlock. SideBlocks are stacked with `margin-bottom: 24`
 
 Use only these. Do not introduce icons.
 
-| Glyph | Use |
-|---|---|
-| `※` | Bookmark prefix. |
-| `→` | Forward pointer ("on main → kxrtpqmn"); also "more" links. |
-| `·` | Inline metadata separator (in `rule2`). |
-| `/` | Breadcrumb separator (in `rule2`). |
-| `—` | Em-dash; submodule placeholders, prose. |
-| `!` | Conflict marker (filled circle, white). |
-| `⚠` | Tracking-broken bookmark. |
+| Glyph | Use                                                        |
+| ----- | ---------------------------------------------------------- |
+| `※`   | Bookmark prefix.                                           |
+| `→`   | Forward pointer ("on main → kxrtpqmn"); also "more" links. |
+| `·`   | Inline metadata separator (in `rule2`).                    |
+| `/`   | Breadcrumb separator (in `rule2`).                         |
+| `—`   | Em-dash; submodule placeholders, prose.                    |
+| `!`   | Conflict marker (filled circle, white).                    |
+| `⚠`   | Tracking-broken bookmark.                                  |
 
 ---
 

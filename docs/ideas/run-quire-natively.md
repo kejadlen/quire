@@ -7,7 +7,7 @@ the same flake — removes most of the deployment machinery.
 ## What goes away
 
 | Today | Natively |
-|---|---|
+| --- | --- |
 | `Dockerfile`: a stage compiling git 2.54 from source (Debian trixie ships 2.47), cargo-chef, a musl stage, a `docker:cli` copy, a runtime stage | A Nix package. nixpkgs already ships a new enough git. |
 | `ForceCommand docker exec --interactive quire-container quire exec …` | `ForceCommand <store path>/bin/quire exec "$SSH_ORIGINAL_COMMAND"`. The `docker exec` latency question in `architecture.md` goes with it. |
 | `--user $(id -u git)`, `HOME=/tmp`, the dubious-ownership workaround, `--group-add docker` | quire runs as a real `git` user with a real home. |
@@ -40,7 +40,7 @@ services.quire = {
 The module owns:
 
 | Piece | Replaces |
-|---|---|
+| --- | --- |
 | A `git` system user and a tmpfiles rule for `/var/quire` | Host README steps 1–2 and the uid workarounds |
 | A `quire serve` systemd unit, hardened (`ProtectSystem=strict`, `ReadWritePaths`, `NoNewPrivileges`, `PrivateTmp`) | `docker run`, the volume, `--user`, `HOME=/tmp` |
 | A `services.openssh` `Match User git` block | `host/sshd_config` |

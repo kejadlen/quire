@@ -15,7 +15,7 @@ These replace the Docker-based design (per-run containers, docker-out-of-docker,
 
 The runner lives **in-process with `quire serve`**, as a long-lived tokio task. It doesn't get its own process because it doesn't execute user code in its address space: it picks runs off a queue, materializes a workspace, hands execution to a sandboxed child, and records what comes back.
 
-```
+```text
 quire serve (one process)
   ├── HTTP server
   ├── event listener   ← push events from the post-receive hook
@@ -28,12 +28,12 @@ Per-run, not long-lived runners. A pool of warm runners amortizes startup at the
 
 Run records in SQLite are the **durable truth** once written. The hook is a thin transport: it sends a push event over a Unix socket to `quire serve`, which is the sole writer of run records.
 
-| Component | Reads from | Writes to | In-memory comms |
-| --- | --- | --- | --- |
-| Hook (`post-receive`) | — | — | push event → listener socket |
-| Listener (in `quire serve`) | — | `runs` rows | wakeup → runner (`Notify`) |
-| Runner (in `quire serve`) | SQLite | SQLite, workspaces, logs | broadcast logs → web |
-| Web (`quire serve`) | SQLite on demand | — | subscribe to log broadcasts |
+| Component                   | Reads from       | Writes to                | In-memory comms              |
+| --------------------------- | ---------------- | ------------------------ | ---------------------------- |
+| Hook (`post-receive`)       | —                | —                        | push event → listener socket |
+| Listener (in `quire serve`) | —                | `runs` rows              | wakeup → runner (`Notify`)   |
+| Runner (in `quire serve`)   | SQLite           | SQLite, workspaces, logs | broadcast logs → web         |
+| Web (`quire serve`)         | SQLite on demand | —                        | subscribe to log broadcasts  |
 
 The listener binds `/var/quire/server.sock`, parses incoming events, replaces any queued or running run for the same `(repo, ref)`, inserts the new run row, and fires a `Notify`. The wakeup carries no payload — the runner queries SQLite for the next pending run, so missed or duplicated wakes are idempotent.
 
@@ -84,7 +84,7 @@ Two shapes. Neither is decided.
 
 `ci.fnl` stays the pipeline. `quire-ci` evaluates it and runs each `(sh …)` inside the repo's devShell environment. The runner realizes the devShell, then starts `quire-ci` under bubblewrap with the store mounted read-only:
 
-```
+```sh
 bwrap --ro-bind /nix/store /nix/store --bind <workspace> /work --chdir /work \
       --proc /proc --dev /dev --tmpfs /tmp --unshare-pid --die-with-parent \
       quire-ci run …
@@ -147,7 +147,7 @@ A hybrid is possible: checks through Nix, effects through `ci.fnl` on trusted re
 
 ## Run record schema
 
-```
+```text
 quire.db
   runs table: id, repo, ref_name, sha, pushed_at_ms, created_at,
               dispatched_at, resolved_at, outcome, run_token, traceparent

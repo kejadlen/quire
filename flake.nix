@@ -43,6 +43,7 @@
               pkgs.grcov
               pkgs.jq
               pkgs.just
+              pkgs.rumdl
             ];
           };
         }

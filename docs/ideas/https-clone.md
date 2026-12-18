@@ -54,10 +54,10 @@ The reverse proxy needs no change. It already forwards every path to port
 Git clients append two paths to the clone URL. Quire routes exactly these
 and nothing else:
 
-| Method | Path suffix                           | Purpose                |
-|--------|---------------------------------------|------------------------|
-| `GET`  | `/info/refs?service=git-upload-pack`  | Ref advertisement      |
-| `POST` | `/git-upload-pack`                    | Pack negotiation, data |
+| Method | Path suffix                          | Purpose                |
+| ------ | ------------------------------------ | ---------------------- |
+| `GET`  | `/info/refs?service=git-upload-pack` | Ref advertisement      |
+| `POST` | `/git-upload-pack`                   | Pack negotiation, data |
 
 A `GET /info/refs` with any other `service` value, or none, returns 404.
 Without `service`, `http-backend` would fall back to the dumb protocol;
@@ -86,7 +86,7 @@ a clone URL, so the fallback would only see unmatched requests.
 
 The handler spawns the following command:
 
-```
+```sh
 git -c http.receivepack=false -c http.getanyfile=false http-backend
 ```
 
@@ -97,18 +97,18 @@ forwards a push or a dumb-protocol path, `http-backend` refuses it.
 The child runs with `env_clear()` and only the following variables, so
 neither server state nor stray `GIT_*` variables reach git:
 
-| Variable                | Value                                              |
-|-------------------------|----------------------------------------------------|
-| `PATH`, `HOME`          | Copied from the server process.                    |
-| `GIT_PROJECT_ROOT`      | `Quire::repos_dir()`.                              |
-| `GIT_HTTP_EXPORT_ALL`   | Set, so repos need no `git-daemon-export-ok` file. |
-| `PATH_INFO`             | `/{repo_name}/info/refs` or `/{repo_name}/git-upload-pack`, from the validated `RepoName`, never the raw request path. |
-| `REQUEST_METHOD`        | The request method.                                |
-| `QUERY_STRING`          | The raw query string.                              |
-| `CONTENT_TYPE`          | The `Content-Type` header, if present.             |
-| `CONTENT_LENGTH`        | The `Content-Length` header, if present.           |
-| `HTTP_CONTENT_ENCODING` | The `Content-Encoding` header, if present.         |
-| `HTTP_GIT_PROTOCOL`     | The `Git-Protocol` header, if present.             |
+| Variable | Value |
+| --- | --- |
+| `PATH`, `HOME` | Copied from the server process. |
+| `GIT_PROJECT_ROOT` | `Quire::repos_dir()`. |
+| `GIT_HTTP_EXPORT_ALL` | Set, so repos need no `git-daemon-export-ok` file. |
+| `PATH_INFO` | `/{repo_name}/info/refs` or `/{repo_name}/git-upload-pack`, from the validated `RepoName`, never the raw request path. |
+| `REQUEST_METHOD` | The request method. |
+| `QUERY_STRING` | The raw query string. |
+| `CONTENT_TYPE` | The `Content-Type` header, if present. |
+| `CONTENT_LENGTH` | The `Content-Length` header, if present. |
+| `HTTP_CONTENT_ENCODING` | The `Content-Encoding` header, if present. |
+| `HTTP_GIT_PROTOCOL` | The `Git-Protocol` header, if present. |
 
 `REMOTE_USER` is never set. Leaving it unset is also what disables
 `receive-pack` by default in `http-backend`.

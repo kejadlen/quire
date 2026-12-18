@@ -4,7 +4,7 @@ Living documents. Keep them true as behavior changes; `AGENTS.md` lists
 which to check.
 
 | Doc | Covers |
-|---|---|
+| --- | --- |
 | [`architecture.md`](./architecture.md) | System shape, host/container split, access model, locked-in decisions, open questions. |
 | [`config.md`](./config.md) | Global and per-repo config schemas, secrets, redaction. |
 | [`fennel.md`](./fennel.md) | How `.fnl` files are loaded into typed Rust structs. |

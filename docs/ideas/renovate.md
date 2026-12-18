@@ -50,12 +50,12 @@ unreviewed bumps.
 * Language-lockfile bumps collide with Nix builders that pin a fixed-output
   hash. The check fails on every bump until the hash is regenerated:
 
-| Ecosystem | Builder | Survives a Renovate bump? |
-|---|---|---|
-| Rust | crane, `importCargoLock` | Yes — reads `Cargo.lock` directly |
-| npm | `buildNpmPackage` | No — `npmDepsHash`. `importNpmLock` reads the lockfile directly. |
-| Ruby | `bundlerEnv` + bundix | No — `gemset.nix` needs regenerating |
-| Go | `buildGoModule` | No — `vendorHash` |
+| Ecosystem | Builder                  | Survives a Renovate bump?                                        |
+| --------- | ------------------------ | ---------------------------------------------------------------- |
+| Rust      | crane, `importCargoLock` | Yes — reads `Cargo.lock` directly                                |
+| npm       | `buildNpmPackage`        | No — `npmDepsHash`. `importNpmLock` reads the lockfile directly. |
+| Ruby      | `bundlerEnv` + bundix    | No — `gemset.nix` needs regenerating                             |
+| Go        | `buildGoModule`          | No — `vendorHash`                                                |
 
 * Self-hosted Renovate can run `postUpgradeTasks` (allowlisted commands) to
   regenerate hashes after a bump.
