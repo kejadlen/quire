@@ -36,11 +36,11 @@ Always run `just all` and verify everything passes before committing. No excepti
 When changing behavior (mirroring, config, hook dispatch, Docker layout, CI workflows), update the corresponding docs in the same commit. `docs/README.md` indexes the whole tree; the docs to check:
 
 - `README.md` — feature descriptions and project status.
-- `docs/ARCHITECTURE.md` — architecture and locked-in design decisions.
-- `docs/CI.md`, `docs/CI-STATE.md`, `docs/CI-FENNEL.md` — CI design, run/job lifecycle, and the pipeline DSL. `CI-STATE.md` tracks what the code actually does; keep it honest when CI behavior changes.
+- `docs/architecture.md` — architecture and locked-in design decisions.
+- `docs/ci/design.md`, `docs/ci/state.md`, `docs/ci/pipeline-dsl.md` — CI design, run/job lifecycle, and the pipeline DSL. `state.md` tracks what the code actually does; keep it honest when CI behavior changes.
 - `docs/config.md` — config file schemas and how they're loaded.
 - `.github/workflows/` — workflow changes must be self-documenting (comments on permissions, triggers).
 
-Documents under `docs/plans/` and `docs/notes/` are dated historical records. Don't retro-edit them to match new behavior; write a new one instead.
+`docs/ideas/` holds directions nobody has committed to. When one is adopted, fold it into the living docs and delete the idea doc. There are no dated plan documents: design rationale goes in the living docs, and history lives in git.
 
 If you're unsure whether a doc needs updating, it probably does.

@@ -73,8 +73,8 @@ Quire's data lives under one volume:
   config.fnl       global config; see docs/config.md for the schema
 ```
 
-Host-side config (sshd_config block, Caddyfile, docker-compose file) lives on the host, version-controlled separately. See `docs/host/` for reference configs, `docs/ARCHITECTURE.md` for the overall shape, and `docs/config.md` for the global and per-repo Fennel schemas.
+Host-side config (sshd_config block, Caddyfile, docker-compose file) lives on the host, version-controlled separately. See `docs/host/` for reference configs, `docs/architecture.md` for the overall shape, and `docs/config.md` for the global and per-repo Fennel schemas.
 
 ## Status
 
-Early development. SSH dispatch, repo management, server-side mirroring, the web view, and the Fennel CI MVP work; CI currently runs pipelines as an unsandboxed host subprocess — per-run containers are the next step (see `docs/plans/2026-08-12-ci-rearchitecture.md`) — and email notifications are still ahead. See `docs/ARCHITECTURE.md` for the design and open questions.
+Early development. SSH dispatch, repo management, server-side mirroring, the web view, and the Fennel CI MVP work; CI currently runs pipelines by hand as an unsandboxed host subprocess — server-run CI under Nix is next (see `docs/ci/design.md`) — and email notifications are still ahead. See `docs/architecture.md` for the design and open questions.

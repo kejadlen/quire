@@ -3,6 +3,10 @@
 Read-only git access over HTTPS, served by `quire serve` wrapping git's own
 `git http-backend` CGI program. Fetch and clone only; pushes stay on SSH.
 
+Drafted as an implementation plan on 2026-11-05 and not built. The design
+is detailed enough to pick up as-is; check the routes against the current
+router first.
+
 ## Scope
 
 In scope:
@@ -16,11 +20,11 @@ Out of scope:
 - Push over HTTPS. `git-receive-pack` over HTTP would bypass `quire exec`,
   where the command allowlist and the archived-repo check live, and it
   contradicts the read-only web decision in
-  [`ARCHITECTURE.md`](../ARCHITECTURE.md).
+  [`architecture.md`](../architecture.md).
 - The dumb HTTP protocol. It serves raw object files, including objects no
   ref reaches. jj force-pushes routinely, so rewritten commits would stay
   downloadable until the next gc.
-- The `(private true)` flag. `ARCHITECTURE.md` documents it, but no code
+- The `(private true)` flag. `architecture.md` documents it, but no code
   implements it, so the web UI already serves every repo to anonymous
   readers. HTTPS clone inherits that gap. When the flag lands, the clone
   handler must check it alongside the web handlers.
@@ -73,7 +77,7 @@ axum 0.8 matches whole path segments only, so the routes cannot be
 
 Naming the first segment `{repo}` everywhere keeps it consistent with the
 existing web routes. Verify that matchit accepts the grouped routes next to
-`/{repo}/ci/{run_id}` and `/{repo}/tree/{*path}` before building on them.
+`/{repo}/tree/{*path}` before building on them.
 If it rejects them, use a `Router::fallback` handler that strips the known
 suffix and parses the remainder as a `RepoName`. No existing route matches
 a clone URL, so the fallback would only see unmatched requests.
@@ -172,13 +176,9 @@ streams the response instead of buffering it.
 Update the following docs in the same change:
 
 - `README.md`: list HTTPS clone among the features.
-- `docs/ARCHITECTURE.md`: add an HTTPS clone column to the access matrix,
+- `docs/architecture.md`: add an HTTPS clone column to the access matrix,
   add a locked-in decision that HTTPS is fetch-only through
   `git http-backend`, and note under "Git" that `quire serve` also invokes
   `http-backend`.
 - `docs/host/README.md`: add an HTTPS clone step to the setup test and note
   that the proxy needs no extra config.
-
----
-
-Drafted with Claude Code (Claude Opus 5.5).

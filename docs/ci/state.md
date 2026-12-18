@@ -1,6 +1,6 @@
 # quire — CI state
 
-What the CI code does today, as opposed to the target design in [`CI.md`](./CI.md). The server-side orchestration (run queue, bootstrap API, ingest, and the CI web views) was removed ahead of the re-architecture in [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md). Until that lands, CI runs only by hand.
+What the CI code does today, as opposed to the target design in [`design.md`](./design.md). The server-side orchestration (run queue, bootstrap API, ingest, and the CI web views) was removed ahead of the CI re-architecture. Until that lands, CI runs only by hand.
 
 ## What runs
 
@@ -35,21 +35,20 @@ Each `(sh …)` call writes a CRI-format log to `<out-dir>/jobs/<job>/sh-N.log`.
 
 ## Database
 
-Migrations still create the `runs`, `jobs`, and `sh` tables (see [`quire-server/migrations/`](../quire-server/migrations/)), but no code reads or writes them.
+Migrations still create the `runs`, `jobs`, and `sh` tables (see [`quire-server/migrations/`](../../quire-server/migrations/)), but no code reads or writes them.
 
 ## Gaps
 
-The following items from `CI.md` have no implementation:
+The following items from `design.md` have no implementation:
 
 | Gap | Notes |
 | --- | --- |
-| Server-triggered runs | Decided design in the re-architecture plan: a server-side run queue, and quire-ci in a per-run container over a Unix socket. |
+| Server-triggered runs | A server-side run queue is decided. How runs execute under Nix is open; see [`design.md`](./design.md). |
 | Job `skipped` outcome | Dependents of a failed job emit nothing. Tracked in ranger `wwpxzuvq` (Support skipped as a job outcome). |
 | `:allow-failure` job flag | The structural validator doesn't recognize the key, and every job error is fatal. |
 
 ## Cross-references
 
-* Architecture and rationale: [`CI.md`](./CI.md).
-* Where the implementation is headed: [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md).
-* Pipeline DSL: [`CI-FENNEL.md`](./CI-FENNEL.md).
+* Architecture, rationale, and where the implementation is headed: [`design.md`](./design.md).
+* Pipeline DSL: [`pipeline-dsl.md`](./pipeline-dsl.md).
 * Code: `quire-ci/src/main.rs`, `quire-core/src/ci/`.

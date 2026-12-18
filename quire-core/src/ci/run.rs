@@ -2,7 +2,7 @@
 //!
 //! The full `Run` lifecycle (state machine, db rows, log files) lives
 //! in the server-side orchestration, currently removed pending the
-//! rearchitecture (`docs/plans/2026-08-12-ci-rearchitecture.md`).
+//! rearchitecture (`docs/ci/design.md`).
 //! This module carries the immutable push facts every executor needs.
 
 use jiff::Timestamp;

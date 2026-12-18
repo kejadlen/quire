@@ -4,7 +4,7 @@ How quire loads `.fnl` config files into typed Rust structs. Covers the
 global config at `/var/quire/config.fnl` and the per-repo config checked
 in at `.quire/config.fnl` (read from the bare repo via
 `git show <sha>:.quire/config.fnl`). CI pipelines reuse the same
-embedding (see [`CI-FENNEL.md`](CI-FENNEL.md)), but their design is out
+embedding (see [`ci/pipeline-dsl.md`](ci/pipeline-dsl.md)), but their design is out
 of scope here.
 
 ## Components

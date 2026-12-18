@@ -88,7 +88,7 @@ COPY --from=git-builder /usr/local/bin/git /usr/local/bin/git
 COPY --from=git-builder /usr/local/libexec/git-core/ /usr/local/libexec/git-core/
 COPY --from=builder /build/bin/quire /usr/local/bin/quire
 COPY --from=builder /build/bin/quire-ci /usr/local/bin/quire-ci
-# CI shells out to docker against the host daemon (DooD); see docs/CI.md.
+# Left over from the Docker-based CI design, which is gone; see docs/ci/design.md.
 COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
 
 # Configure git hooks globally so all repos inherit the post-receive dispatch.
@@ -97,7 +97,7 @@ COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
 RUN git config --system hook.quire.event "post-receive" \
  && git config --system hook.quire.command "quire hook post-receive"
 
-# Volume layout per docs/ARCHITECTURE.md. Ownership is set on the host; the container
+# Volume layout per docs/architecture.md. Ownership is set on the host; the container
 # runs as the host uid/gid passed via `docker exec --user`, so no user
 # is created in the image.
 RUN mkdir -p /var/quire/repos /var/quire/runs

@@ -1,41 +1,32 @@
 # quire docs
 
-## Current
-
-Living documents. Keep these true as behavior changes.
+Living documents. Keep them true as behavior changes; `AGENTS.md` lists
+which to check.
 
 | Doc | Covers |
 |---|---|
-| [`ARCHITECTURE.md`](./ARCHITECTURE.md) | System shape, host/container split, access model, locked-in decisions, open questions. |
-| [`CI.md`](./CI.md) | CI design: runner shape, storage, concurrency, sandbox backends. Target design — see the status note at the top. |
-| [`CI-STATE.md`](./CI-STATE.md) | What the CI code does **today**, plus the gaps against `CI.md`. |
-| [`CI-FENNEL.md`](./CI-FENNEL.md) | The `.quire/ci.fnl` pipeline DSL: `(job id inputs run)`, sources, runtime primitives. |
+| [`architecture.md`](./architecture.md) | System shape, host/container split, access model, locked-in decisions, open questions. |
 | [`config.md`](./config.md) | Global and per-repo config schemas, secrets, redaction. |
 | [`fennel.md`](./fennel.md) | How `.fnl` files are loaded into typed Rust structs. |
-| [`STYLE_GUIDE.md`](./STYLE_GUIDE.md) | Product personality, vocabulary, typography, color, web UI components. |
-| [`host/`](./host/README.md) | Reference host configs — sshd block, container start, docker-out-of-docker prerequisites. |
+| [`style-guide.md`](./style-guide.md) | Product personality, vocabulary, typography, color, web UI components. |
+| [`ci/design.md`](./ci/design.md) | CI target design: queue, supersede, storage, and the open choice of how runs execute under Nix. |
+| [`ci/state.md`](./ci/state.md) | What the CI code does **today**, and the gaps against the design. |
+| [`ci/pipeline-dsl.md`](./ci/pipeline-dsl.md) | The `.quire/ci.fnl` pipeline DSL: `(job id inputs run)`, sources, runtime primitives. |
+| [`host/`](./host/README.md) | Reference host configs: sshd block and container start. |
 
-When behavior changes, update the relevant doc in the same commit. `AGENTS.md`
-lists which docs to check.
+## Ideas
 
-## Historical
+[`ideas/`](./ideas/README.md) holds directions nobody has committed to yet —
+what each would simplify and cost. Adopted ideas move into the docs above.
 
-Dated records of decisions as they were made. **Not maintained** — a plan
-describes what was intended on its date, not necessarily what the code does
-now. Read them for rationale and context; trust the current docs and the code
-for present behavior.
+## History
 
-- [`plans/`](./plans/) — design documents and implementation plans, one per
-  change. Newest first is roughly the story of the project. Two are worth
-  knowing about because they still describe where things are going:
-  - [`2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md)
-    — the decided path for CI: per-run containers, a real queue, a per-run
-    Unix socket replacing HTTP, mirroring moved out of CI. Supersedes parts of
-    `CI.md` and `CI-FENNEL.md`; those docs point at it where they diverge.
-  - [`2026-05-08-workspace-split.md`](./plans/2026-05-08-workspace-split.md)
-    — the crate split into `quire-core` / `quire-server` / `quire-ci`.
-- [`notes/`](./notes/) — smaller scoped design notes that didn't warrant a
-  full plan.
+Dated plans and notes used to live in `docs/plans/` and `docs/notes/`. They
+were deleted once their still-relevant decisions were folded into the docs
+above. Ranger tasks and old commit messages still cite them; read one from
+history:
 
-A stale reference inside a dated document is expected and not a bug. If you
-find one in a **current** doc, fix it.
+```sh
+jj file list -r a74cf919d docs/plans docs/notes
+jj file show -r a74cf919d docs/plans/2026-08-12-ci-rearchitecture.md
+```

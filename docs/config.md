@@ -62,10 +62,8 @@ the server from starting.
 Files quire reads from a checked-in `.quire/` directory in the working
 tree:
 
-- `.quire/ci.fnl` — pipeline definition (jobs, image).
-- `.quire/Dockerfile` — will supply the per-run container image once CI
-  runs in containers (see `plans/2026-08-12-ci-rearchitecture.md`); not
-  consumed yet.
+- `.quire/ci.fnl` — pipeline definition (jobs). See
+  [`ci/pipeline-dsl.md`](ci/pipeline-dsl.md).
 - `.quire/config.fnl` — per-repo settings; read at the pushed commit's
   SHA on every push.
 

@@ -1,6 +1,8 @@
 # quire — `.quire/ci.fnl` design
 
-The job spec language. Sibling to CI.md (which covers the runtime). This doc is about what `.quire/ci.fnl` *looks like* and the model it expresses.
+The job spec language. Sibling to [`design.md`](./design.md), which covers the runtime. This doc is about what `.quire/ci.fnl` *looks like* and the model it expresses.
+
+> **Status:** this is the DSL `quire-ci` implements today. Its future depends on the open execution choice in [`design.md`](./design.md#execution-under-nix): under shape A it stays the pipeline; under shape B its role shrinks to effects, or goes away.
 
 ## Framing
 
@@ -17,19 +19,11 @@ The mental model: **jobs are functions from inputs to outputs; sources are reser
 
 This is closer to Concourse's resources-and-jobs model than to GitHub Actions' triggers-and-jobs model. More elegant, less familiar. Worth being deliberate about.
 
-## Pipeline-level container image
+## The environment
 
-```
-(ci.image "rust:1.76")
-```
+A pipeline doesn't declare its toolchain. It comes from the repo's `flake.nix`, pinned by `flake.lock`; see [`design.md`](./design.md#assumptions).
 
-Top-level form, called once before any `(ci.job ...)`. Declares the image used to start the run's container; every `(sh ...)` call from every job in the run is `docker exec`'d into this container. Pipelines that need heterogeneous images per job will get a per-job override later — for now, one image per pipeline keeps the model simple.
-
-Calling `ci.image` more than once errors with the same shape as other duplicate-registration errors.
-
-A pipeline can also build its image from a checked-in `.quire/Dockerfile` instead of declaring a public image.
-
-> **v0 status:** no container executor exists yet — `(sh ...)` runs on the host, and neither `(ci.image ...)` nor `.quire/Dockerfile` is consumed by anything. `(ci.image ...)` is parsed and validated but slated for removal: the decided design sources the image from `.quire/Dockerfile` with a default-image fallback, because the declaration can't survive containerized eval (see [`plans/2026-08-12-ci-rearchitecture.md`](./plans/2026-08-12-ci-rearchitecture.md), decision 3).
+> **v0 status:** `(sh ...)` runs on the host in whatever environment `quire-ci` was started from. The code still parses and validates a pipeline-level `(ci.image "...")` form (calling it twice is a duplicate-registration error), but nothing consumes it, and it goes away with Docker (ranger `pkpkursx`).
 
 ## The `job` primitive
 
@@ -43,9 +37,9 @@ Three positional arguments:
 * **`inputs`** — list of names. Each is a job id or a source ref. Must be non-empty. v1: strings/keywords only (see "Future: input args" below).
 * **`run`** — function from inputs to outputs (a table) or `nil` (skipped).
 
-That's the entire surface. Conditional firing, output extraction, follow-up commands — all done inside `run` using runtime primitives. Image lives at the pipeline level (see above), not on individual jobs. Fennel-as-code means there's no need for config-language conveniences when a function will do.
+That's the entire surface. Conditional firing, output extraction, follow-up commands — all done inside `run` using runtime primitives. The environment comes from the flake (see above), not from individual jobs. Fennel-as-code means there's no need for config-language conveniences when a function will do.
 
-If a fourth concept ever genuinely needs to be expressible at the job level (per-job image override, timeout, retry policy, secret scoping), that's the moment to introduce a map-form variant — `(job id {:inputs ... :run ... :image ...})`. Migration would be mechanical. Until then, the positional form is shorter and reads better for the actual surface.
+If a fourth concept ever genuinely needs to be expressible at the job level (timeout, retry policy, secret scoping), that's the moment to introduce a map-form variant — `(job id {:inputs ... :run ... :timeout ...})`. Migration would be mechanical. Until then, the positional form is shorter and reads better for the actual surface.
 
 ## Inputs
 
@@ -160,7 +154,7 @@ A bad `ci.fnl` push gets a CI run that fails immediately with the parse error, s
 
 That's the whole contract. No sugar layer, no introspection, no defaulting. The runner records what was returned.
 
-Inside `run`, the function receives the **runtime table** as its argument. The most important primitive is `(sh cmd opts?)`, which `docker exec`'s a command into the run's container and returns a result table:
+Inside `run`, the function receives the **runtime table** as its argument. The most important primitive is `(sh cmd opts?)`, which runs a command in the run's environment and returns a result table:
 
 ```
 (job :test [:quire/push]
@@ -187,7 +181,7 @@ Inside `run`, the function receives the **runtime table** as its argument. The m
 
 If the test fails, the outer `(when ...)` returns nil → job skipped. If it passes, the package step runs and the function returns a custom output table. One mechanism, scales from "run a command" to "orchestrate a multi-step pipeline."
 
-`sh` is the only host-effect primitive. There is no `(container ...)` form — the run's container is started by the runner before the run-fn is invoked, and every `sh` call tunnels into it via `docker exec`. Making `sh` the chokepoint is what lets the in-process VM sandbox (`io`/`os`/`debug` removed from the execute VM) actually mean something — the script can't quietly bypass logging or persistence by reaching for `os.execute`.
+`sh` is the only host-effect primitive. There is no `(container ...)` form — the runner sets up the run's environment and sandbox before the run-fn is invoked, and every `sh` call is a subprocess inside it. Making `sh` the chokepoint is what lets the in-process VM sandbox (`io`/`os`/`debug` removed from the execute VM) actually mean something — the script can't quietly bypass logging or persistence by reaching for `os.execute`.
 
 ### Why `run` is "just a function"
 
@@ -196,7 +190,7 @@ Earlier drafts of this design had three return shapes (string, list of strings, 
 * **String sugar.** `:run "cargo test"` saves about ten characters over `(fn [{: sh}] (sh "cargo test"))`. Not worth a second mental model.
 * **`:outputs` declarative extension.** "Read coverage.json after the command exits" is a Fennel one-liner inside `run`: `(let [r (sh "...")] {:exit r.exit :coverage (read-json "coverage.json")})`. Helpers compose to clean up repetition.
 * **`:when`.** Returning `nil` from `run` already means "skip." Filtering and work end up in the same expression, which makes the intent more visible, not less.
-* **`:image`.** Image is declared once at the pipeline level via `(ci.image ...)`. Per-job override can be added as a map-form opts arg if a pipeline ever needs heterogeneity.
+* **`:image`.** Gone with Docker. The environment comes from the repo's flake.
 
 The residual things that *aren't* "just functions" — the inputs list and the id — are the ones that genuinely need to be language-level. They define the graph and the identity. Everything else is user-space.
 
@@ -205,7 +199,7 @@ The residual things that *aren't* "just functions" — the inputs list and the i
 Exposed on the runtime table passed as the run-fn's argument. Accessing the runtime outside a run-fn raises an error.
 
 * `(runtime.jobs name)` — return outputs for `name` (a transitive ancestor of the calling job, or a source ref). Errors if `name` is not in the calling job's transitive inputs.
-* `(runtime.sh cmd opts?)` — `docker exec` a command into the run's container, return `{:exit :stdout :stderr :cmd}`. `cmd` is either a string (run under `sh -c` inside the container) or a non-empty sequence of strings (argv, no shell). `opts` accepts `:env` (table of overrides) and `:cwd` (path inside `/work`).
+* `(runtime.sh cmd opts?)` — run a command in the run's environment, return `{:exit :stdout :stderr :cmd}`. `cmd` is either a string (run under `sh -c`) or a non-empty sequence of strings (argv, no shell). `opts` accepts `:env` (table of overrides) and `:cwd` (path inside `/work`).
 * `(runtime.secret name)` — resolve a named secret from the operator's config. Errors if the name isn't declared.
 * `(runtime.read-file path)`, `(runtime.read-json path)`, `(runtime.write-file path content)` — workspace I/O. Paths relative to the workspace.
 * `(runtime.log msg)` — append to the job's log file. Visible in the web UI.
@@ -213,11 +207,11 @@ Exposed on the runtime table passed as the run-fn's argument. Accessing the runt
 
 Each of these blocks the Fennel function until it returns. Multi-`sh`-call parallelism inside one job is a v2 want; the v1 model is "the function runs sequentially, calling primitives that block."
 
-`sh` is the only host-effect channel. There is no `(container ...)` primitive — the run's container is started by the runner before any run-fn executes (with the image declared via `(ci.image ...)` at the pipeline level), and every `sh` call execs into it via `docker exec`. Stdout and stderr stay separated (no TTY); ordering is approximate but each chunk has its own timestamp in the JSONL log.
+`sh` is the only host-effect channel. It's always a local subprocess of `quire-ci`; where `quire-ci` itself runs is the runner's business. Stdout and stderr stay separated (no TTY); ordering is approximate but each chunk has its own timestamp in the log.
 
-> **v0 status:** `sh`, `secret`, and `jobs` are bound today. `sh` currently shells out on the host. Under the decided re-architecture, `quire-ci` itself runs inside the per-run container and `sh` stays a local subprocess — the `docker exec` tunneling described in this doc's prose is the older design. `read-file`/`read-json`/`write-file`, `log`, and `env` are planned and tracked separately.
+> **v0 status:** `sh`, `secret`, and `jobs` are bound today. `sh` shells out on the host, unsandboxed. `read-file`/`read-json`/`write-file`, `log`, and `env` are planned and tracked separately.
 
-The execute VM is sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the documented chokepoint for any host effect — `os.execute` and `io.open` are not available alternates. See CI.md for the full sandbox shape and the bwrap opt-in for the untrusted-code threat model.
+The execute VM is to be sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the documented chokepoint for any host effect — `os.execute` and `io.open` are not available alternates. See [`design.md`](./design.md#fennel-evaluation).
 
 `runtime` is also reachable as a module: `(let [{: sh : secret} (require :quire.runtime)] …)`. Same table, same closures — useful for library code that wants its dependencies explicit.
 
@@ -225,8 +219,6 @@ The execute VM is sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the docum
 
 ```
 (local ci (require :quire.ci))
-
-(ci.image "rust:1.76")  ; one image for the whole pipeline
 
 ;; Test on every push to main
 (ci.job :test [:quire/push]
@@ -267,13 +259,13 @@ What this expresses:
 * Every push fires a run. The test job checks `push.branch` and returns nil for non-main pushes; the build/deploy chain skips with it (their inputs are nil, their `(when ...)` checks see nil).
 * Tagged pushes additionally fire `:publish`, which has its own predicate.
 * The "test passed" check in `:build` is visible in code rather than implicit. More verbose than a `:when` field, but the verbosity is honest about what's happening.
-* All jobs run inside the same per-run container started from `rust:1.76`. `cargo`, `git`, and `scp` are expected to be present in the image (or installed by an earlier `sh` in the run); pipelines that need different toolchains today should pick an image that has all of them, or wait for per-job image override.
+* All jobs share one environment, built from the repo's flake. `cargo`, `git`, and `scp` have to be in it.
 
 ## Evaluation timing
 
 > **v0 status:** the three-context model below is the eventual target. Initial implementation collapses to a single in-process eval per run — registration and per-job execution happen together at run start. The model expands back out to three contexts when cross-job inputs (job B consuming job A's outputs) make per-job re-eval necessary.
 
-`ci.fnl` is evaluated in **three contexts**, all in-process inside `quire serve` (see CI.md for the threat model and the bwrap opt-in for untrusted code):
+`ci.fnl` is evaluated in **three contexts**, all inside `quire-ci` (see [`design.md`](./design.md) for where that runs and the threat model):
 
 1. **Registration eval.** When `ci.fnl` changes on the default branch. The runner walks the resulting job set, runs structural validation (cycles, non-empty inputs, reachability, namespace rule). For v1, nothing else needs to happen here — `:quire/push` is implicit, requires no registration. When source types that need registration arrive (cron schedules, webhook routes), they'll be discovered here via the constructor form in inputs.
 2. **Run eval.** When a push arrives and a run starts. The runner evaluates `ci.fnl` to get the current job set, computes which jobs are reachable from `:quire/push`, schedules them.
@@ -285,8 +277,7 @@ The three-context model means **`ci.fnl` is re-evaluated more than you might exp
 
 * **Source events with no matching jobs.** If `ci.fnl` has no jobs whose transitive inputs include `:quire/push`, do pushes still create empty runs? Probably no — skip silently. But worth being explicit.
 * **What's the exact set of runtime primitives?** `sh`, `read-file` are obvious. Less obvious: do we expose `tcp-connect`, `http-get`? They'd enable real "jobs as observers" patterns, but they're a long road into "Fennel is a real programming environment." Probably no, defer.
-* **Artifacts as inputs.** Job B with `[:build]` as inputs — does B's workspace start with build's artifacts already in place? Under per-run container, `/work` is shared across jobs already; artifacts written by job A are visible to job B by default. The open question is whether *outputs* declared from a job carry artifact paths the runner should pin for retention beyond the run.
-* **Image pre-pull.** With a single pipeline-level `(ci.image ...)` declaration, the runner knows the image up front and can pull before starting the run container. Pull-on-demand at `docker run` time works too. A `quire ci pull <image>` command lets users warm explicitly if they want to avoid first-push latency.
+* **Artifacts as inputs.** Job B with `[:build]` as inputs — does B's workspace start with build's artifacts already in place? Jobs in a run share one workspace, so artifacts written by job A are visible to job B by default. The open question is whether *outputs* declared from a job carry artifact paths the runner should pin for retention beyond the run.
 * **Error semantics inside `run`.** What if it throws? Job marked failed, exception text into the log. What if it returns a malformed value (not nil, not a table)? Mark failed, log a schema warning.
 * **Push payload size.** `:quire/push.files-changed` could be huge for a large merge. Do we cap it? Stream it differently? Defer to first time it bites.
 * **Composition across files.** A `quire/stdlib.fnl` of common helpers, or per-repo Fennel modules. Real want eventually; not v1.
@@ -307,7 +298,7 @@ The three-context model means **`ci.fnl` is re-evaluated more than you might exp
 * **Dependency graph derived from the inputs list**, not declared separately. No `:needs`.
 * **Four structural validations**: acyclic (registration eval), non-empty inputs (registration eval), reachability from a source (registration eval), no `/` in user job ids (parse time). All fail-closed with named-target error messages.
 * **`run` is a function** `(fn [runtime] …)` or `(fn [] …)`. Returns a table (the outputs) or `nil` (skipped). The runtime table is passed as the argument; zero-arg still works (Lua discards extra args). No sugar.
-* **`(runtime.sh cmd opts?)` is the only host-effect primitive.** `docker exec`s into the run's container; returns `{:exit :stdout :stderr :cmd}`. There is no `(container ...)` form. The execute VM is sandboxed (no `io`/`os`/`debug`) so `runtime.sh` is the documented chokepoint.
-* **`(ci.image <name>)` declares the image** at the pipeline level. One image per pipeline. Per-job override deferred until pipelines actually need heterogeneity; would arrive as a map-form `(ci.job ...)` opts arg.
-* **Three eval contexts** — registration, run start, per job — all in-process inside `quire serve`. Sandboxing model and threat model are described in CI.md.
+* **`(runtime.sh cmd opts?)` is the only host-effect primitive.** A local subprocess; returns `{:exit :stdout :stderr :cmd}`. There is no `(container ...)` form. The execute VM is to be sandboxed (no `io`/`os`/`debug`) so `runtime.sh` is the documented chokepoint.
+* **No environment declaration in `ci.fnl`.** The toolchain comes from the repo's flake.
+* **Three eval contexts** — registration, run start, per job — all inside `quire-ci`. Sandboxing and threat model are in [`design.md`](./design.md).
 * **Source registration sourced from the default branch only** (relevant once registration becomes meaningful — for v1 it's a no-op since `:quire/push` needs no registration).
