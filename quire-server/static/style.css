@@ -49,6 +49,13 @@
   --ok: #4a7a3a;
   --bad: #9a3a28;
   --warn: #7a5c14;
+
+  /* Syntax highlighting: Alabaster, by Nikita Prokopov. */
+  --hl-comment: #aa3731;
+  --hl-constant: #7a3e9d;
+  --hl-definition: #325cc0;
+  --hl-punctuation: #777;
+  --hl-string: #448c27;
 }
 
 body {
@@ -153,6 +160,11 @@ pre { white-space: pre-wrap; word-break: break-word; }
     --ok: #8ab378;
     --bad: #d47a65;
     --warn: #d4a95a;
+    --hl-comment: #dfdf8e;
+    --hl-constant: #cc8bc9;
+    --hl-definition: #71ade7;
+    --hl-punctuation: #708b8d;
+    --hl-string: #95cb82;
   }
 }
 
@@ -168,6 +180,11 @@ html.dark {
   --ok: #8ab378;
   --bad: #d47a65;
   --warn: #d4a95a;
+  --hl-comment: #dfdf8e;
+  --hl-constant: #cc8bc9;
+  --hl-definition: #71ade7;
+  --hl-punctuation: #708b8d;
+  --hl-string: #95cb82;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -668,66 +685,13 @@ html.dark {
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.7;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  background: var(--bg);
-  /* Override arborium's theme background variables so they don't clash. */
-  --arb-bg-light: transparent;
-  --arb-bg-dark: transparent;
-}
-
-.code-gutter {
-  padding: 16px 10px 16px 12px;
-  color: var(--mutedFaint);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-  border-right: 1px solid var(--rule);
-}
-
-.code-line-num {
-  white-space: pre;
-}
-
-.code-body {
-  padding: 16px 16px 16px 12px;
-  overflow: auto;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: inherit;
-  font-size: inherit;
-  line-height: inherit;
   background: var(--bg);
 }
-
-/* ── Arborium syntax highlighting integration ──────────────────── */
-
-/* Left-rail accent only for standalone code blocks, not the file view grid,
-   which brings its own surface. */
-pre:not(.code-body):has(code[class*="language-"]),
-pre:not(.code-body):has(code[data-lang]) {
-  border-left: 2px solid var(--accent) !important;
-  background: var(--bg) !important;
-  border-radius: 0 !important;
-}
-
-/* Arborium injects its own <style> for theme colors; let it control text
-   colors but keep our font stack and size. */
-pre code[class*="language-"],
-pre code[data-lang] {
-  font-family: var(--font-mono) !important;
-  font-size: 13px !important;
-}
-
-/* Per-line rows — file-view.js swaps the gutter/blob pair above for rows
-   after highlighting, so each line anchors (#L42) and wrapped lines keep
-   the gutter aligned. */
-.code-surface.code-surface--rows { display: block; }
 
 .code-row {
   display: grid;
-  grid-template-columns: var(--quire-gutter-w, 4ch) minmax(0, 1fr);
+  /* The digits, plus the line number's padding and border. */
+  grid-template-columns: calc(var(--quire-gutter-digits) * 1ch + 23px) minmax(0, 1fr);
 }
 
 .code-row.selected { background: var(--code); }
@@ -754,11 +718,24 @@ a.code-line-num:hover,
   word-break: break-word;
 }
 
-.code-lines .code-row:first-child .code-line-num,
-.code-lines .code-row:first-child .code-line-content { padding-top: 16px; }
+.code-row:first-child .code-line-num,
+.code-row:first-child .code-line-content { padding-top: 16px; }
 
-.code-lines .code-row:last-child .code-line-num,
-.code-lines .code-row:last-child .code-line-content { padding-bottom: 16px; }
+.code-row:last-child .code-line-num,
+.code-row:last-child .code-line-content { padding-bottom: 16px; }
+
+/* ── Syntax highlighting ───────────────────────────────────────── */
+
+/* Classes come from web/highlight.rs. */
+.hl-comment { color: var(--hl-comment); }
+
+.hl-constant { color: var(--hl-constant); }
+
+.hl-definition { color: var(--hl-definition); }
+
+.hl-punctuation { color: var(--hl-punctuation); }
+
+.hl-string { color: var(--hl-string); }
 
 /* ── Tree browser ──────────────────────────────────────────────── */
 

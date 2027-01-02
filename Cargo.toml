@@ -28,3 +28,9 @@ thiserror = "*"
 tokio = "*"
 tracing = "*"
 tracing-subscriber = { version = "*", features = ["env-filter", "json"] }
+
+[patch.crates-io]
+# 0.25.1 plus a fix for an out-of-bounds read that segfaults on `{` followed by
+# a character like an emoji. Drop this once a release includes it:
+# https://github.com/tree-sitter/tree-sitter-bash/pull/348
+tree-sitter-bash = { git = "https://github.com/tree-sitter/tree-sitter-bash", rev = "484491f8bfe1903e2c97ba9f60bc8ee83ccba25e" }

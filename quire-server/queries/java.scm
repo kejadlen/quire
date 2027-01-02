@@ -1,0 +1,7 @@
+(annotation_type_declaration name: (identifier) @definition)
+(class_declaration name: (identifier) @definition)
+(constructor_declaration name: (identifier) @definition)
+(enum_declaration name: (identifier) @definition)
+(interface_declaration name: (identifier) @definition)
+(method_declaration name: (identifier) @definition)
+(record_declaration name: (identifier) @definition)

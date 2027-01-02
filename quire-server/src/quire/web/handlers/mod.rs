@@ -560,6 +560,10 @@ mod tests {
         assert!(html.contains("id=\"L2\""), "missing anchor for line 2");
         assert!(!html.contains("id=\"L3\""), "unexpected anchor past EOF");
         assert!(
+            html.contains("<span class=\"code-line-content\">beta</span>"),
+            "line content missing"
+        );
+        assert!(
             html.contains("/file-view.js"),
             "file-view script not included"
         );

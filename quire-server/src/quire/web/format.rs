@@ -47,6 +47,15 @@ pub fn format_timestamp_iso(ms: i64) -> String {
         .unwrap_or_else(|_| format!("{ms}ms"))
 }
 
+/// Escape text for use in HTML content or a quoted attribute.
+pub fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

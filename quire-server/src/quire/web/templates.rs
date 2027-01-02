@@ -422,12 +422,17 @@ pub struct FileViewTemplate {
     pub mode: String,
     pub encoding: String,
     pub line_ending: String,
-    pub line_nums: Vec<usize>,
+    /// The file's lines as highlighted HTML.
     pub lines: Vec<String>,
 }
 
 impl FileViewTemplate {
     pub fn version(&self) -> &'static str {
         pkg_version()
+    }
+
+    /// Digits in the last line number, which sets the gutter's width.
+    pub fn gutter_digits(&self) -> usize {
+        self.line_count.to_string().len()
     }
 }

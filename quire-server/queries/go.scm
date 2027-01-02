@@ -1,0 +1,5 @@
+(function_declaration name: (identifier) @definition)
+(method_declaration name: (field_identifier) @definition)
+(type_spec name: (type_identifier) @definition)
+(type_alias name: (type_identifier) @definition)
+(source_file (const_declaration (const_spec name: (identifier) @definition)))

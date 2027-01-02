@@ -6,7 +6,6 @@
     <title>{% block title %}quire{% endblock %}</title>
     {%- block meta %}{% endblock %}
     <link rel="stylesheet" href="/style.css">
-    <script defer data-manual src="https://cdn.jsdelivr.net/npm/@arborium/arborium@2/dist/arborium.iife.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
   </head>
   <body>
@@ -29,26 +28,10 @@
           } else {
             this.darkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
           }
-          this._highlight();
         },
         toggleDark() {
           this.darkMode = !this.darkMode;
           localStorage.setItem('quire-dark', this.darkMode ? '1' : '0');
-          this._highlight();
-        },
-        async _highlight() {
-          const arborium = window.arborium;
-          try {
-            if (arborium) {
-              const theme = this.darkMode ? 'github-dark' : 'github-light';
-              await arborium.highlightAll({ theme });
-            }
-          } finally {
-            // file-view.js restructures the file view after highlighting
-            // settles — success or failure — so it must always hear this.
-            window.quireHighlightSettled = true;
-            document.dispatchEvent(new Event('quire:highlight-settled'));
-          }
         }
       }
     }

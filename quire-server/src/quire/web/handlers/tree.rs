@@ -6,6 +6,7 @@ use axum::response::{IntoResponse, Response};
 
 use super::super::db;
 use super::super::error::WebError;
+use super::super::highlight;
 use super::super::preview::{self, LineRange};
 use super::super::templates::{
     CommitId, Crumb, FileViewTemplate, PageMeta, TreeEntry, TreeEntryKind, TreeTemplate,
@@ -100,7 +101,6 @@ async fn tree_or_file_at_path(
         }
         Err(file_data) => {
             let crumbs = build_file_crumbs(&repo_display, &path);
-            let line_nums: Vec<usize> = (1..=file_data.line_count).collect();
             let meta = file_meta(&quire.config.host, &repo_display, &path, &file_data, lines);
             let tmpl = FileViewTemplate {
                 meta,
@@ -125,7 +125,6 @@ async fn tree_or_file_at_path(
                 mode: file_data.mode,
                 encoding: file_data.encoding,
                 line_ending: file_data.line_ending,
-                line_nums,
                 lines: file_data.lines,
             };
             render(&tmpl)
@@ -278,6 +277,7 @@ struct FileData {
     mode: String,
     encoding: String,
     line_ending: String,
+    /// The blob's lines as highlighted HTML.
     lines: Vec<String>,
     /// The blob as rendered, for building preview snippets.
     text: String,
@@ -329,7 +329,7 @@ fn read_file_data(reader: &RepoView<'_>, path: &str) -> Option<FileData> {
     let encoding = if raw.is_ascii() { "ascii" } else { "utf-8" };
     let line_ending = if raw.contains("\r\n") { "crlf" } else { "lf" };
 
-    let lines: Vec<String> = blob.lines().map(|l| html_escape(l) + "\n").collect();
+    let lines = highlight::lines(&language, &blob);
     let line_count = lines.len();
 
     Some(FileData {
@@ -361,8 +361,10 @@ fn format_file_size(bytes: u64) -> String {
 }
 
 fn detect_language(path: &str) -> String {
-    let ext = path.rsplit('.').next().unwrap_or("");
-    match ext {
+    // A name without an extension, like `Dockerfile`, stands in for one.
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let ext = name.rsplit('.').next().unwrap_or(name);
+    match ext.to_ascii_lowercase().as_str() {
         "rs" => "rust",
         "toml" => "toml",
         "md" => "markdown",
@@ -377,7 +379,8 @@ fn detect_language(path: &str) -> String {
         "cpp" => "cpp",
         "hpp" => "cpp",
         "java" => "java",
-        "rb" => "ruby",
+        "rb" | "rake" | "gemspec" | "gemfile" | "rakefile" => "ruby",
+        "tf" | "tfvars" | "hcl" => "hcl",
         "sh" => "shell",
         "bash" => "shell",
         "zsh" => "shell",
@@ -406,9 +409,22 @@ fn detect_language(path: &str) -> String {
     .to_string()
 }
 
-fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_language_from_the_extension_or_bare_name() {
+        for (path, language) in [
+            ("src/lib.rs", "rust"),
+            ("Dockerfile", "dockerfile"),
+            (".quire/Dockerfile", "dockerfile"),
+            ("docs/justfile", "just"),
+            ("Gemfile", "ruby"),
+            ("infra/main.tf", "hcl"),
+            ("LICENSE", "text"),
+        ] {
+            assert_eq!(detect_language(path), language, "{path}");
+        }
+    }
 }

@@ -28,13 +28,10 @@
 
   {# LEFT — code surface, full width within the column #}
   <div class="file-code-col">
-    <div class="code-surface">
-      <div class="code-gutter">
-        {% for line_num in line_nums %}
-        <div class="code-line-num" id="L{{ line_num }}">{{ line_num }}</div>
-        {% endfor %}
-      </div>
-      <pre class="code-body"><code data-lang="{{ language }}">{% for line in lines %}{{ line|safe }}{% endfor %}</code></pre>
+    <div class="code-surface" style="--quire-gutter-digits: {{ self.gutter_digits() }}">
+      {% for line in lines %}
+      <div class="code-row"><a class="code-line-num" id="L{{ loop.index }}" href="?lines={{ loop.index }}#L{{ loop.index }}" data-line="{{ loop.index }}">{{ loop.index }}</a><span class="code-line-content">{{ line|safe }}</span></div>
+      {% endfor %}
     </div>
   </div>
 

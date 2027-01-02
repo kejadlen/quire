@@ -69,8 +69,6 @@
     </div>
 
     {% if !diff.is_empty() %}
-    {# No <code> inside: arborium highlights every `pre code`, guessing the
-       language when none is given, and would repaint the diff. #}
     <pre class="commit-diff">{% for line in self.diff_lines() %}{% if let Some(class) = line.class %}<span class="{{ class }}">{{ line.text }}</span>{% else %}{{ line.text }}{% endif %}{% if !loop.last %}{{ "\n" }}{% endif %}{% endfor %}</pre>
     {% endif %}
   </article>

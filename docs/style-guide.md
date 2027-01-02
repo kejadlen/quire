@@ -211,7 +211,7 @@ PALETTE_INK.dark = {
 - **One accent per palette.** Use it for change-id heads, bookmark labels,
   links, and the left-rail of code blocks. Nowhere else.
 - All accents are low-chroma so prose still reads quiet. Do not introduce
-  saturated hues.
+  saturated hues, except in [syntax highlighting](#syntax-highlighting).
 - `ok`/`bad` are reserved for CI status, conflict markers, and diff
   additions/deletions. Do not use them as decorative color.
 - Hairlines use `rule` between major bands and `rule2` between rows or as
@@ -247,15 +247,12 @@ is `font-mono`, eyebrow + content blocks, separated by 24px.
 
 ### Single-column (file/code)
 
-File views go full-width. The server renders a 2-column grid (line-number
-gutter + code body) with `gridTemplateColumns: 'auto 1fr'`; the gutter has
-`background: code` and a `1px solid rule2` right border, and each gutter
-number carries `id="L<n>"` so `#L42` works without JavaScript.
+File views go full-width. The server renders one grid row per line
+(`[number link | content]`), with `--quire-gutter-digits` keeping the number
+column a shared width. The numbers have a `1px solid rule` right border, and
+each carries `id="L<n>"` so `#L42` works without JavaScript.
 
-After highlighting settles, `static/file-view.js` replaces that pair with
-per-line rows (`[number link | content]`, `--quire-gutter-w` keeping the
-number column a shared width). Rows are the anchor targets, keep the gutter
-aligned across wrapped lines, and carry the `.selected` class for the line
+`static/file-view.js` adds the `.selected` class to the rows for the line
 range in the URL hash.
 
 ### Prose width
@@ -383,6 +380,29 @@ overflow: auto;
 ```
 
 Inline code: same `code` background, `1px 5px` padding, mono 13px.
+
+### Syntax highlighting
+
+Code is colored with [Alabaster], the one place colors come from outside the
+palette. It colors little on purpose: keywords, calls, and variables stay
+`ink`. No bold or italics.
+
+| Token         | Light     | Dark      |
+| ------------- | --------- | --------- |
+| Comments      | `#aa3731` | `#dfdf8e` |
+| Strings       | `#448c27` | `#95cb82` |
+| Constants     | `#7a3e9d` | `#cc8bc9` |
+| Definitions   | `#325cc0` | `#71ade7` |
+| Punctuation   | `#777`    | `#708b8d` |
+
+Constants are numbers, booleans, and symbols; definitions are the names of
+functions, types, and sections where they're defined, not where they're used.
+
+The server marks tokens with `hl-*` classes
+(`quire-server/src/quire/web/highlight.rs`), using queries in
+`quire-server/queries/` to pick out definitions.
+
+[Alabaster]: https://github.com/tonsky/sublime-scheme-alabaster
 
 ### Commit diff
 

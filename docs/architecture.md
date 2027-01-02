@@ -134,6 +134,7 @@ Send failures (SMTP down, auth rejected, etc.) are logged but don't block anythi
 - **CI pipelines are Fennel code, not data tables.** The whole point is real code. Shared steps can be factored into `.quire/lib/*.fnl` and `require`'d.
 - **One level of repo grouping max.** `foo.git` and `work/foo.git` are fine. `a/b/c.git` is rejected.
 - **Read-only web UI.** No write operations from the browser, ever.
+- **Syntax highlighting is server-side.** `tree-sitter-highlight` renders file views and README code blocks to CSS classes, so they work without JavaScript and one rendering serves light and dark. Nothing is cached: a 250 KB file takes about 40 ms. Files over 256 KB, files that take more than a second, and languages without a grammar render as plain text. Fennel's grammar isn't on crates.io, so it's vendored in `quire-server/vendor/`.
 - **`quire exec` is the only SSH-originated entry point.** The command string is parsed shell-style (a real parser, not regex) and validated against a strict allowlist: `git-receive-pack`, `git-upload-pack`, `git-upload-archive`, plus the `quire repo` subcommands and `quire mirror push`. Reject by default, explicit enumeration, tests for the rejection paths as well as the accept paths. No sshd in the container means no fallback if the parser is too loose — the allowlist is the actual security boundary, not a UX convenience.
 
 ## Open questions

@@ -1,5 +1,8 @@
 //! Shared git-reading helpers used by multiple handlers.
 
+use pulldown_cmark::{CodeBlockKind, Event, Tag, TagEnd};
+
+use super::super::highlight;
 use super::super::templates::{ChangeRow, CommitId, HeadInfo, MirrorLink};
 use crate::quire::Repo;
 
@@ -131,10 +134,73 @@ impl<'a> RepoView<'a> {
 
     fn render_markdown(markdown: &str) -> String {
         use pulldown_cmark::{Options, Parser, html};
+
         let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
         let parser = Parser::new_ext(markdown, opts);
         let mut output = String::new();
-        html::push_html(&mut output, parser);
+        html::push_html(&mut output, highlight_fences(parser));
         output
+    }
+}
+
+/// Replace fenced code blocks with highlighted HTML.
+fn highlight_fences<'a>(
+    events: impl Iterator<Item = Event<'a>>,
+) -> impl Iterator<Item = Event<'a>> {
+    let mut fence: Option<(String, String)> = None;
+    events.filter_map(move |event| match event {
+        Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+            // The language is the first word: `rust,ignore`, `js title="x"`.
+            let language = info
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .next()
+                .unwrap_or_default();
+            fence = Some((language.to_string(), String::new()));
+            None
+        }
+        Event::Text(text) if fence.is_some() => {
+            let (_, source) = fence.as_mut()?;
+            source.push_str(&text);
+            None
+        }
+        Event::End(TagEnd::CodeBlock) if fence.is_some() => {
+            let (language, source) = fence.take()?;
+            let code = highlight::lines(&language, &source).join("\n");
+            Some(Event::Html(
+                format!("<pre><code>{code}</code></pre>\n").into(),
+            ))
+        }
+        event => Some(event),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readme_fences_are_highlighted() {
+        assert_eq!(
+            RepoView::render_markdown("```rust,ignore\n// a\nb\n```\n"),
+            "<pre><code><span class=\"hl-comment\">// a</span>\nb</code></pre>\n"
+        );
+    }
+
+    #[test]
+    fn readme_fences_without_a_known_language_are_escaped() {
+        for fence in ["", "no-such-language"] {
+            assert_eq!(
+                RepoView::render_markdown(&format!("```{fence}\n<b>\n```\n")),
+                "<pre><code>&lt;b&gt;</code></pre>\n"
+            );
+        }
+    }
+
+    #[test]
+    fn readme_text_outside_fences_is_untouched() {
+        assert_eq!(
+            RepoView::render_markdown("a `b`\n\n    c\n"),
+            "<p>a <code>b</code></p>\n<pre><code>c\n</code></pre>\n"
+        );
     }
 }

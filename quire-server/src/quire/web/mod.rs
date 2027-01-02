@@ -7,6 +7,7 @@ pub mod diff;
 pub mod error;
 pub mod format;
 pub mod handlers;
+pub mod highlight;
 pub mod preview;
 pub mod templates;
 

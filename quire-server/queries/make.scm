@@ -1,0 +1,1 @@
+(rule (targets (word) @definition))
