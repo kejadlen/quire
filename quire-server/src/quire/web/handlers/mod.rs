@@ -520,6 +520,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn commit_view_colors_diff_lines() {
+        let env = TestEnv::new();
+        env.populate_repo("hello.txt", "<b>alpha</b>\n");
+
+        let html = get_html(&env, "/example/commits/HEAD").await;
+        assert!(
+            html.contains(
+                "<pre class=\"commit-diff\"><span class=\"diff-file\">diff --git a/hello.txt b/hello.txt</span>\nnew file mode 100644\n<span class=\"diff-index\">index "
+            ),
+            "diff headers missing: {html}"
+        );
+        assert!(
+            html.contains("\n<span class=\"diff-add\">+&#60;b&#62;alpha&#60;/b&#62;</span></pre>"),
+            "added line missing or unescaped: {html}"
+        );
+    }
+
+    #[tokio::test]
     async fn file_view_renders_line_anchors_and_script() {
         let env = TestEnv::new();
         env.populate_repo("hello.txt", "alpha\nbeta\n");

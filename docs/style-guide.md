@@ -386,22 +386,21 @@ Inline code: same `code` background, `1px 5px` padding, mono 13px.
 
 ### Commit diff
 
-A unified diff is a code block (same surface, same left rail) syntax
-highlighted as `diff` — never as the language of the files it touches.
-Colors come from the palette, not from the highlighter's theme:
+A unified diff is a code block (same surface, same left rail). The server
+colors each whole line by its prefix (`quire-server/src/quire/web/diff.rs`),
+never by the language of the files it touches:
 
-| Line                             | Color             |
-| -------------------------------- | ----------------- |
-| `diff --git …`                   | `ink`, weight 500 |
-| `index <old>..<new>` blob hashes | `mutedFaint`      |
-| `--- a/…` and removed lines      | `bad`             |
-| `+++ b/…` and added lines        | `ok`              |
-| `@@ … @@` hunk location          | `muted`           |
+| Line                        | Color             |
+| --------------------------- | ----------------- |
+| `diff --git …`              | `ink`, weight 500 |
+| `index <old>..<new>`        | `mutedFaint`      |
+| `--- a/…` and removed lines | `bad`             |
+| `+++ b/…` and added lines   | `ok`              |
+| `@@ … @@` hunk header       | `muted`           |
 
-No tinted line backgrounds — the `+`/`-` prefix carries the distinction
-alongside the color, so the surface stays a plain page. Highlighting is
-progressive enhancement: with JavaScript off the diff renders as plain
-monospace text on the same surface.
+Other lines keep the default text color. No tinted line backgrounds — the
+`+`/`-` prefix carries the distinction alongside the color, so the surface
+stays a plain page.
 
 ### Keyboard hint (`kbd`)
 

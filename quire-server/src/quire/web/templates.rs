@@ -2,6 +2,8 @@
 
 use askama::Template;
 
+use super::diff::{self, DiffLine};
+
 pub use super::preview::PageMeta;
 
 /// The build version, exposed to every template for the footer.
@@ -331,6 +333,11 @@ pub struct CommitTemplate {
 impl CommitTemplate {
     pub fn version(&self) -> &'static str {
         pkg_version()
+    }
+
+    /// The diff split into lines, each with the class that colors it.
+    pub fn diff_lines(&self) -> impl Iterator<Item = DiffLine<'_>> {
+        diff::lines(&self.diff)
     }
 
     pub fn change_id_head(&self) -> &str {

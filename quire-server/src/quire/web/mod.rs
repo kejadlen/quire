@@ -3,6 +3,7 @@
 //! Server-rendered HTML via Askama templates. JavaScript-optional.
 
 pub mod db;
+pub mod diff;
 pub mod error;
 pub mod format;
 pub mod handlers;
