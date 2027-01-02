@@ -4,8 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-facet = { workspace = true }
-figue = "*"
+clap = { workspace = true }
 fs-err = { workspace = true }
 jiff = { workspace = true }
 miette = { workspace = true, features = ["fancy"] }

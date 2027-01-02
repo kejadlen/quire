@@ -6,8 +6,8 @@ use std::io;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use facet::Facet;
-use figue::{self as args, Driver, FigueBuiltins};
+use clap::Parser;
+use clap::Subcommand;
 use miette::{IntoDiagnostic, Result, bail};
 use quire_core::ci::event::{Event, EventKind, JobOutcome, RunOutcome};
 use quire_core::ci::pipeline::{self, Pipeline, RunFn};
@@ -37,21 +37,18 @@ use crate::sink::{EventSink, JsonlSink, NullSink};
 const VERSION: &str = env!("QUIRE_VERSION");
 
 /// Run and validate quire CI pipelines.
-#[derive(Facet)]
+#[derive(Parser)]
+#[command(name = "quire-ci", version = VERSION)]
 struct Cli {
     /// Workspace root containing .quire/ci.fnl. Defaults to cwd.
-    #[facet(args::named, args::short = 'w', default = ".")]
+    #[arg(short, long, global = true, default_value = ".")]
     workspace: PathBuf,
 
-    #[facet(flatten)]
-    builtins: FigueBuiltins,
-
-    #[facet(args::subcommand)]
+    #[command(subcommand)]
     command: Commands,
 }
 
-#[derive(Facet)]
-#[repr(u8)]
+#[derive(Subcommand)]
 enum Commands {
     /// Compile and validate a ci.fnl pipeline.
     Validate,
@@ -63,22 +60,20 @@ enum Commands {
         ///   `null`   — drop events (default).
         ///   `stdout` — write JSONL to stdout.
         ///   `<path>` — write JSONL to this file.
-        #[facet(args::named, default = "null")]
-        events: String,
+        #[arg(long, default_value = "null", verbatim_doc_comment)]
+        events: EventsTarget,
 
         /// Directory for per-sh CRI log files. Defaults to a fresh
         /// tempdir whose path is printed on stdout at the end of the
         /// run.
-        #[facet(args::named, default)]
+        #[arg(long)]
         out_dir: Option<PathBuf>,
 
         /// Path to the git dir the run is identified by (e.g.
         /// `.git`, or a bare repo). The commit SHA and ref are read
         /// from it.
-        // Optional and checked in `main`: figue exits 0 when a required
-        // arg is missing.
-        #[facet(args::named, default)]
-        git_dir: Option<PathBuf>,
+        #[arg(long)]
+        git_dir: PathBuf,
     },
 }
 
@@ -160,14 +155,7 @@ impl std::str::FromStr for EventsTarget {
 fn main() -> Result<()> {
     miette::set_panic_hook();
 
-    let config = figue::builder::<Cli>()
-        .into_diagnostic()?
-        .cli(|cli| cli.args(std::env::args().skip(1)))
-        .env(|env| env)
-        .help(|h| h.program_name("quire-ci").version(VERSION))
-        .build();
-
-    let cli: Cli = Driver::new(config).run().unwrap();
+    let cli = Cli::parse();
     let workspace = cli.workspace;
 
     match cli.command {
@@ -177,7 +165,7 @@ fn main() -> Result<()> {
             out_dir,
             git_dir,
         } => {
-            let sink: Box<dyn EventSink> = match events.parse::<EventsTarget>().unwrap() {
+            let sink: Box<dyn EventSink> = match events {
                 EventsTarget::Null => Box::new(NullSink),
                 EventsTarget::Stdout => Box::new(JsonlSink::new(io::stdout())),
                 EventsTarget::File(path) => {
@@ -207,9 +195,6 @@ fn main() -> Result<()> {
             let _guard =
                 telemetry::init_telemetry("quire-ci", miette_layer, FmtMode::Plain, None, VERSION)?;
 
-            let Some(git_dir) = git_dir else {
-                bail!("--git-dir is required");
-            };
             let sha = git_rev_parse(&git_dir, "HEAD")?;
             let git_ref = git_symbolic_ref(&git_dir).unwrap_or_else(|_| "@".to_string());
             let meta = RunMeta {
@@ -474,5 +459,26 @@ mod tests {
             panic!("expected File target");
         };
         assert_eq!(path, PathBuf::from("/tmp/run.jsonl"));
+    }
+
+    #[test]
+    fn run_requires_git_dir() {
+        let Err(err) = Cli::try_parse_from(["quire-ci", "run"]) else {
+            panic!("expected a missing --git-dir to be rejected");
+        };
+        assert_eq!(err.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+    }
+
+    #[test]
+    fn workspace_is_accepted_on_either_side_of_the_subcommand() {
+        for args in [
+            ["quire-ci", "-w", "/ws", "validate"],
+            ["quire-ci", "validate", "-w", "/ws"],
+        ] {
+            let Ok(cli) = Cli::try_parse_from(args) else {
+                panic!("expected {args:?} to parse");
+            };
+            assert_eq!(cli.workspace, PathBuf::from("/ws"));
+        }
     }
 }

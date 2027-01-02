@@ -8,7 +8,6 @@ axum-extra = { version = "*", features = ["typed-header", "typed-routing"] }
 tower-http = { version = "*", features = ["trace"] }
 clap = { version = "*", features = ["derive", "env"] }
 base64 = "*"
-facet = "*"
 fs-err = "*"
 jiff = { version = "*", features = ["serde"] }
 miette = "*"
