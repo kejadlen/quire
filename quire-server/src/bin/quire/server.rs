@@ -103,13 +103,23 @@ fn with_layers(app: Router) -> Router {
                     .extensions()
                     .get::<MatchedPath>()
                     .map(MatchedPath::as_str);
-                info_span!("http_request", method = ?request.method(), matched_path)
+                info_span!(
+                    "http_request",
+                    method = ?request.method(),
+                    matched_path,
+                    path = request.uri().path(),
+                    status = tracing::field::Empty,
+                )
             })
             // Every 5xx is logged here, once, with the cause the handler
             // attached; on_failure would only repeat it without one.
-            .on_response(|response: &Response, _: Duration, _: &tracing::Span| {
-                quire::quire::web::error::log_server_error(response);
-            })
+            .on_response(
+                |response: &Response, latency: Duration, span: &tracing::Span| {
+                    span.record("status", response.status().as_u16());
+                    tracing::debug!(?latency, "request finished");
+                    quire::quire::web::error::log_server_error(response);
+                },
+            )
             .on_failure(()),
     )
     // Outermost: each request gets its own hub, then its request data,

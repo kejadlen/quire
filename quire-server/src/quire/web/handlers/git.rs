@@ -20,11 +20,34 @@ impl<'a> RepoView<'a> {
     /// Run a git command in the repo, returning trimmed stdout or `None` on
     /// failure or empty output.
     pub(super) fn run(&self, args: &[&str]) -> Option<String> {
-        let output = self.repo.git(args).output().ok()?;
+        let subcommand = args.first().copied().unwrap_or_default();
+        let span = tracing::info_span!("git", subcommand, exit_code = tracing::field::Empty);
+        let _entered = span.enter();
+
+        let output = match self.repo.git(args).output() {
+            Ok(output) => output,
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &(dyn std::error::Error + 'static),
+                    "running git failed",
+                );
+                return None;
+            }
+        };
+        span.record("exit_code", output.status.code());
         if !output.status.success() {
+            // Often expected: pages probe for paths that may not exist.
+            tracing::debug!(
+                ?args,
+                stderr = %String::from_utf8_lossy(&output.stderr).trim(),
+                "git exited unsuccessfully",
+            );
             return None;
         }
-        let s = String::from_utf8(output.stdout).ok()?;
+        let Ok(s) = String::from_utf8(output.stdout) else {
+            tracing::debug!(?args, "git output isn't UTF-8");
+            return None;
+        };
         let s = s.trim().to_string();
         if s.is_empty() { None } else { Some(s) }
     }

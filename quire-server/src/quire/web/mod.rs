@@ -22,6 +22,45 @@ use crate::{
     },
 };
 
+/// Captures formatted log output in tests.
+#[cfg(test)]
+mod test_log {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    pub struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl Log {
+        /// What's been logged so far, without terminal colors.
+        pub fn text(&self) -> String {
+            let bytes = self.0.lock().expect("lock").clone();
+            let text = String::from_utf8(bytes).expect("utf-8");
+            regex::Regex::new("\x1b\\[[0-9;]*m")
+                .expect("regex")
+                .replace_all(&text, "")
+                .into_owned()
+        }
+    }
+
+    impl Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("lock").write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A log and a writer for `fmt::layer().with_writer`.
+    pub fn buffer() -> (Log, impl Fn() -> Log + Send + Sync + 'static) {
+        let log = Log::default();
+        let writer = log.clone();
+        (log, move || writer.clone())
+    }
+}
+
 pub use paths::{CommitPath, LogPath, RepoPath, TreePath, TreeRootPath};
 
 pub mod paths {

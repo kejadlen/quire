@@ -28,7 +28,7 @@ pub async fn repo_home(
     let archived = super::is_archived(&quire, &repo_name).await?;
 
     let rd = repo_display.clone();
-    let (head, readme_html, recent_changes, mirrors) = tokio::task::spawn_blocking(move || {
+    let (head, readme_html, recent_changes, mirrors) = super::blocking(move || {
         let view = RepoView::new(&git_repo);
         let (head, readme_html, recent_changes) = view.read_all(&rd);
         let mirrors = view.mirrors(head.as_ref());

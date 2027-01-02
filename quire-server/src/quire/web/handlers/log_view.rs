@@ -20,7 +20,7 @@ pub async fn log_view(
     let archived = super::is_archived(&quire, &repo_name).await?;
 
     let repo_d = repo_display.clone();
-    let (changes, bookmark, head) = tokio::task::spawn_blocking(move || {
+    let (changes, bookmark, head) = super::blocking(move || {
         let reader = RepoView::new(&git_repo);
         let changes = reader.recent_changes(&repo_d);
         let bookmark = reader

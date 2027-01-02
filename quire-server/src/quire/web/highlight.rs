@@ -299,10 +299,45 @@ pub fn lines(language: &str, source: &str) -> Vec<String> {
 }
 
 fn lines_within(budget: Duration, language: &str, source: &str) -> Vec<String> {
-    find(language)
-        .filter(|_| source.len() <= MAX_BYTES)
-        .and_then(|config| highlight_within(budget, config, source))
-        .unwrap_or_else(|| source.lines().map(super::format::html_escape).collect())
+    let span = tracing::info_span!(
+        "highlight",
+        language,
+        bytes = source.len(),
+        plain_reason = tracing::field::Empty,
+    );
+    let _entered = span.enter();
+
+    try_lines(budget, language, source).unwrap_or_else(|reason| {
+        span.record("plain_reason", tracing::field::display(&reason));
+        if matches!(reason, Plain::TimedOut | Plain::Failed) {
+            tracing::warn!("couldn't highlight file, showing plain text");
+        }
+        source.lines().map(super::format::html_escape).collect()
+    })
+}
+
+/// Why source was left plain.
+#[derive(Debug, thiserror::Error)]
+enum Plain {
+    #[error("unknown language")]
+    UnknownLanguage,
+    #[error("too large")]
+    TooLarge,
+    #[error("timed out")]
+    TimedOut,
+    #[error("highlighter failed")]
+    Failed,
+}
+
+fn try_lines(budget: Duration, language: &str, source: &str) -> Result<Vec<String>, Plain> {
+    let config = find(language).ok_or(Plain::UnknownLanguage)?;
+    if source.len() > MAX_BYTES {
+        return Err(Plain::TooLarge);
+    }
+    // A crash in a grammar takes the process down, and this is then the last
+    // line logged, with the request's path.
+    tracing::debug!("highlighting");
+    highlight_within(budget, config, source)
 }
 
 /// Highlight on a separate thread, giving up on it after `budget`.
@@ -313,7 +348,7 @@ fn highlight_within(
     budget: Duration,
     config: &'static HighlightConfiguration,
     source: &str,
-) -> Option<Vec<String>> {
+) -> Result<Vec<String>, Plain> {
     let cancel = Arc::new(AtomicUsize::new(0));
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn({
@@ -326,10 +361,15 @@ fn highlight_within(
     });
     let result = receiver.recv_timeout(budget);
     cancel.store(1, Ordering::Relaxed);
-    result.ok().flatten()
+    match result {
+        Ok(lines) => lines.ok_or(Plain::Failed),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(Plain::TimedOut),
+        // The worker panicked, which the panic hook has reported.
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(Plain::Failed),
+    }
 }
 
-/// Returns `None` if cancelled.
+/// Returns `None` if cancelled or if tree-sitter rejects the source.
 fn highlight(
     config: &'static HighlightConfiguration,
     source: &str,
@@ -502,6 +542,42 @@ mod tests {
             lines_within(Duration::from_millis(1), "fennel", &source),
             [source]
         );
+    }
+
+    #[test]
+    fn traces_why_source_was_left_plain() {
+        use tracing_subscriber::fmt::format::FmtSpan;
+
+        let large = "1".repeat(MAX_BYTES + 1);
+        let slow = "(".repeat(20_000);
+        for (language, source, reason, warns) in [
+            ("rust", "a", None, false),
+            ("no-such-language", "a", Some("unknown language"), false),
+            ("json", large.as_str(), Some("too large"), false),
+            ("fennel", slow.as_str(), Some("timed out"), true),
+        ] {
+            let (log, writer) = crate::quire::web::test_log::buffer();
+            let subscriber = tracing_subscriber::fmt()
+                .with_writer(writer)
+                .with_span_events(FmtSpan::CLOSE)
+                .finish();
+            // Loading a grammar doesn't count against the budget.
+            find(language);
+            let budget = Duration::from_millis(if warns { 1 } else { 1000 });
+            tracing::subscriber::with_default(subscriber, || {
+                lines_within(budget, language, source)
+            });
+
+            let log = log.text();
+            assert!(log.contains(&format!("bytes={}", source.len())), "{log}");
+            match reason {
+                Some(reason) => {
+                    assert!(log.contains(&format!("plain_reason={reason}")), "{log}")
+                }
+                None => assert!(!log.contains("plain_reason"), "{log}"),
+            }
+            assert_eq!(log.contains("WARN"), warns, "{log}");
+        }
     }
 
     #[test]

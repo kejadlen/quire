@@ -36,6 +36,13 @@ errors are logged. It does not affect traces or Sentry, which see spans and
 events at `info` and above. The one exception: Sentry ignores the TLS
 certificate verifier's own log lines, because the failed request is reported too.
 
+Each web request is an `http_request` span, with a `git` span for each git
+command a page runs and a `highlight` span for each file or README code block.
+`plain_reason` on a `highlight` span says why it fell back to plain text.
+
+To see requests, failed git commands, and what was being highlighted if the
+server crashes, set `QUIRE_LOG=quire=debug`.
+
 An event raised inside a span carries that span's OpenTelemetry trace id, and
 `quire-ci` continues the trace of the server run that started it.
 

@@ -55,7 +55,7 @@ async fn tree_or_file_at_path(
 
     let path_clone = path.clone();
     let repo_d = repo_display.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = super::blocking(move || {
         let reader = RepoView::new(&git_repo);
 
         // Try ls-tree first — if it succeeds, this is a directory.

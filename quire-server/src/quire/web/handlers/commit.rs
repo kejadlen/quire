@@ -22,7 +22,7 @@ pub async fn commit_view(
 
     let sha_clone = sha.clone();
     let repo_d = repo_display.clone();
-    let result = tokio::task::spawn_blocking(move || {
+    let result = super::blocking(move || {
         let reader = RepoView::new(&git_repo);
 
         // Resolve the short SHA to a full one.

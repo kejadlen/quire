@@ -31,11 +31,22 @@ pub(super) fn render<T: Template>(tmpl: &T) -> Response {
     }
 }
 
+/// Run blocking work off the async runtime, inside the request's tracing span
+/// and Sentry hub. `spawn_blocking` alone leaves both behind, so spans and
+/// errors from the work couldn't be matched to their request.
+pub(super) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, tokio::task::JoinError> {
+    let span = tracing::Span::current();
+    let hub = sentry::Hub::current();
+    tokio::task::spawn_blocking(move || sentry::Hub::run(hub, || span.in_scope(work))).await
+}
+
 /// Read a repo's archived flag off the async runtime, since it shells out to git.
 pub(super) async fn is_archived(quire: &Quire, repo_name: &str) -> Result<bool, WebError> {
     let quire = quire.clone();
     let repo_name = repo_name.to_owned();
-    Ok(tokio::task::spawn_blocking(move || quire.repo(&repo_name)?.is_archived()).await??)
+    Ok(blocking(move || quire.repo(&repo_name)?.is_archived()).await??)
 }
 
 /// Serve the compiled-in stylesheet.
@@ -130,6 +141,42 @@ mod tests {
             "git {args:?} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
+    }
+
+    #[test]
+    fn blocking_work_keeps_the_request_span_and_sentry_hub() {
+        use tracing::Instrument as _;
+        use tracing_subscriber::layer::SubscriberExt as _;
+
+        let (log, writer) = crate::quire::web::test_log::buffer();
+        let dispatch = tracing::Dispatch::new(
+            tracing_subscriber::registry()
+                .with(tracing_subscriber::fmt::layer().with_writer(writer))
+                .with(sentry_tracing::layer()),
+        );
+        let thread_dispatch = dispatch.clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .on_thread_start(move || {
+                // The subscriber is global in production; give it to the
+                // blocking threads here.
+                std::mem::forget(tracing::dispatcher::set_default(&thread_dispatch));
+            })
+            .build()
+            .expect("runtime");
+
+        let events = tracing::dispatcher::with_default(&dispatch, || {
+            sentry::test::with_captured_events(|| {
+                runtime
+                    .block_on(
+                        super::blocking(|| tracing::error!("from the work"))
+                            .instrument(tracing::info_span!("request", id = 7)),
+                    )
+                    .expect("join");
+            })
+        });
+
+        assert_eq!(events.len(), 1, "missed the request's hub");
+        assert!(log.text().contains("request{id=7}"), "{}", log.text());
     }
 
     #[tokio::test]
