@@ -1,29 +1,47 @@
 # quire — `.quire/ci.fnl` design
 
-The job spec language. Sibling to [`design.md`](./design.md), which covers the runtime. This doc is about what `.quire/ci.fnl` *looks like* and the model it expresses.
+The job spec language. Sibling to [`design.md`](./design.md), which covers the
+runtime. This doc is about what `.quire/ci.fnl` *looks like* and the model it
+expresses.
 
-> **Status:** this is the DSL `quire-ci` implements today. Its future depends on the open execution choice in [`design.md`](./design.md#execution-under-nix): under shape A it stays the pipeline; under shape B its role shrinks to effects, or goes away.
+> **Status:** this is the DSL `quire-ci` implements today. Its future depends on
+> the open execution choice in [`design.md`](./design.md#execution-under-nix):
+> under shape A it stays the pipeline; under shape B its role shrinks to
+> effects, or goes away.
 
 ## Framing
 
-A CI config is a **dataflow graph of jobs**. Each job is a function from inputs to outputs. Edges are input references: job B taking job A as an input creates an A → B edge.
+A CI config is a **dataflow graph of jobs**. Each job is a function from inputs
+to outputs. Edges are input references: job B taking job A as an input creates
+an A → B edge.
 
 Inputs come in two flavors, used uniformly:
 
 * **Job references.** `[:build]` — depend on another job's outputs.
-* **Source references.** `[:quire/push]` — depend on an external event. The runner provides the outputs. Builtins live under the `quire/` namespace; user job ids cannot contain `/`.
+* **Source references.** `[:quire/push]` — depend on an external event. The
+  runner provides the outputs. Builtins live under the `quire/` namespace; user
+  job ids cannot contain `/`.
 
-There's no structural distinction between "trigger jobs" and "regular jobs." Sources are just things you list as inputs, in the same place as job references.
+There's no structural distinction between "trigger jobs" and "regular jobs."
+Sources are just things you list as inputs, in the same place as job references.
 
-The mental model: **jobs are functions from inputs to outputs; sources are reserved input names whose outputs the runner provides; runs are slices of the graph that fire when a source's event arrives.**
+The mental model: **jobs are functions from inputs to outputs; sources are
+reserved input names whose outputs the runner provides; runs are slices of the
+graph that fire when a source's event arrives.**
 
-This is closer to Concourse's resources-and-jobs model than to GitHub Actions' triggers-and-jobs model. More elegant, less familiar. Worth being deliberate about.
+This is closer to Concourse's resources-and-jobs model than to GitHub Actions'
+triggers-and-jobs model. More elegant, less familiar. Worth being deliberate
+about.
 
 ## The environment
 
-A pipeline doesn't declare its toolchain. It comes from the repo's `flake.nix`, pinned by `flake.lock`; see [`design.md`](./design.md#assumptions).
+A pipeline doesn't declare its toolchain. It comes from the repo's `flake.nix`,
+pinned by `flake.lock`; see [`design.md`](./design.md#assumptions).
 
-> **v0 status:** `(sh ...)` runs on the host in whatever environment `quire-ci` was started from. The code still parses and validates a pipeline-level `(ci.image "...")` form (calling it twice is a duplicate-registration error), but nothing consumes it, and it goes away with Docker (ranger `pkpkursx`).
+> **v0 status:** `(sh ...)` runs on the host in whatever environment `quire-ci`
+> was started from. The code still parses and validates a pipeline-level
+> `(ci.image "...")` form (calling it twice is a duplicate-registration error),
+> but nothing consumes it, and it goes away with Docker (ranger `pkpkursx`).
 
 ## The `job` primitive
 
@@ -34,12 +52,20 @@ A pipeline doesn't declare its toolchain. It comes from the repo's `flake.nix`, 
 Three positional arguments:
 
 * **`id`** — keyword. The job's identity. Cannot contain `/`.
-* **`inputs`** — list of names. Each is a job id or a source ref. Must be non-empty. v1: strings/keywords only (see "Future: input args" below).
+* **`inputs`** — list of names. Each is a job id or a source ref. Must be
+  non-empty. v1: strings/keywords only (see "Future: input args" below).
 * **`run`** — function from inputs to outputs (a table) or `nil` (skipped).
 
-That's the entire surface. Conditional firing, output extraction, follow-up commands — all done inside `run` using runtime primitives. The environment comes from the flake (see above), not from individual jobs. Fennel-as-code means there's no need for config-language conveniences when a function will do.
+That's the entire surface. Conditional firing, output extraction, follow-up
+commands — all done inside `run` using runtime primitives. The environment comes
+from the flake (see above), not from individual jobs. Fennel-as-code means
+there's no need for config-language conveniences when a function will do.
 
-If a fourth concept ever genuinely needs to be expressible at the job level (timeout, retry policy, secret scoping), that's the moment to introduce a map-form variant — `(job id {:inputs ... :run ... :timeout ...})`. Migration would be mechanical. Until then, the positional form is shorter and reads better for the actual surface.
+If a fourth concept ever genuinely needs to be expressible at the job level
+(timeout, retry policy, secret scoping), that's the moment to introduce a
+map-form variant — `(job id {:inputs ... :run ... :timeout ...})`. Migration
+would be mechanical. Until then, the positional form is shorter and reads better
+for the actual surface.
 
 ## Inputs
 
@@ -47,15 +73,24 @@ If a fourth concept ever genuinely needs to be expressible at the job level (tim
 [:quire/push :compute-version]
 ```
 
-A list of names. Each name is either a job id (defined elsewhere via `(job :foo ...)`) or a source ref (a reserved name in the `quire/` namespace — for v1, just `:quire/push`). The runner gathers each named input's outputs and passes them in as a table on the function's argument.
+A list of names. Each name is either a job id (defined elsewhere via
+`(job :foo ...)`) or a source ref (a reserved name in the `quire/` namespace —
+for v1, just `:quire/push`). The runner gathers each named input's outputs and
+passes them in as a table on the function's argument.
 
-The dependency graph is *derived* from the inputs list. No separate `:needs` field. Topological sort and cycle detection run over the input graph. Sources are leaf nodes (nothing flows into them).
+The dependency graph is *derived* from the inputs list. No separate `:needs`
+field. Topological sort and cycle detection run over the input graph. Sources
+are leaf nodes (nothing flows into them).
 
-**Dependency without data.** If you depend on a job for ordering but don't read its outputs, list it anyway: `[:setup :quire/push]`. The runner doesn't enforce that you read what you list. (If a convention helps readability, prefix unused inputs with underscore: `[:_setup :quire/push]`.)
+**Dependency without data.** If you depend on a job for ordering but don't read
+its outputs, list it anyway: `[:setup :quire/push]`. The runner doesn't enforce
+that you read what you list. (If a convention helps readability, prefix unused
+inputs with underscore: `[:_setup :quire/push]`.)
 
 ### Accessing inputs
 
-Run-fns receive the runtime table as their argument. The runtime table dispatches `sh`, `secret`, and `jobs` via its `__index` metatable:
+Run-fns receive the runtime table as their argument. The runtime table
+dispatches `sh`, `secret`, and `jobs` via its `__index` metatable:
 
 ```fennel
 (fn [{: sh : jobs}]
@@ -63,11 +98,20 @@ Run-fns receive the runtime table as their argument. The runtime table dispatche
     (sh ["git" "checkout" push.sha])))
 ```
 
-`runtime.jobs` returns the outputs for `name` if `name` is a transitive ancestor of the calling job in the input graph; an unknown or non-ancestor name raises a Lua error. Self-lookup is rejected. Sources and jobs share one namespace — `(runtime.jobs :quire/push)` reads the source's outputs uniformly.
+`runtime.jobs` returns the outputs for `name` if `name` is a transitive ancestor
+of the calling job in the input graph; an unknown or non-ancestor name raises a
+Lua error. Self-lookup is rejected. Sources and jobs share one namespace —
+`(runtime.jobs :quire/push)` reads the source's outputs uniformly.
 
-The `runtime.` prefix is a visible explicit-context marker so reviewers can grep for effect sites. Accessing `runtime` outside a run-fn raises: `runtime accessed outside a job — primitives are only available while a run-fn is executing`.
+The `runtime.` prefix is a visible explicit-context marker so reviewers can grep
+for effect sites. Accessing `runtime` outside a run-fn raises:
 
-When a run-fn destructures several primitives, use a `let` to pull them from the runtime argument:
+```text
+runtime accessed outside a job — primitives are only available while a run-fn is executing
+```
+
+When a run-fn destructures several primitives, use a `let` to pull them from the
+runtime argument:
 
 ```fennel
 (job :test [:quire/push]
@@ -76,7 +120,9 @@ When a run-fn destructures several primitives, use a `let` to pull them from the
       (sh ["cargo" "test"]))))
 ```
 
-> **v0 status:** `(jobs :quire/push)` is wired. Job-to-job outputs (where `(jobs :build)` returns a job's `run-fn` return value) are not — there's no writer API yet, and a reachable name with no recorded outputs returns `nil`.
+> **v0 status:** `(jobs :quire/push)` is wired. Job-to-job outputs (where
+> `(jobs :build)` returns a job's `run-fn` return value) are not — there's no
+> writer API yet, and a reachable name with no recorded outputs returns `nil`.
 
 ### Sources
 
@@ -93,7 +139,9 @@ For v1, the only source is `:quire/push`. Outputs:
  :commit-message  "..."}
 ```
 
-Every push to any ref fires a run that includes every job whose transitive inputs include `:quire/push`. Filtering "which pushes do I care about" happens inside `run` — return `nil` to skip:
+Every push to any ref fires a run that includes every job whose transitive
+inputs include `:quire/push`. Filtering "which pushes do I care about" happens
+inside `run` — return `nil` to skip:
 
 ```fennel
 (job :test-main [:quire/push]
@@ -109,13 +157,22 @@ Every push to any ref fires a run that includes every job whose transitive input
         (sh (.. "publish " push.tag))))))
 ```
 
-Fennel's `when` returns `nil` if the predicate is false, otherwise the body. That nil propagates out as the `run` return value, the runner records the job as skipped. The gate and the work are in the same expression.
+Fennel's `when` returns `nil` if the predicate is false, otherwise the body.
+That nil propagates out as the `run` return value, the runner records the job as
+skipped. The gate and the work are in the same expression.
 
-This means **every push starts a run**, even if no job's predicate matches. Skipped jobs show in the run record as skipped. For a personal forge this is fine; the run-creation cost is small and the explicit skip record is useful debugging information ("did my filter match?"). If push frequency ever makes this wasteful, a future pre-execution skip hook is the escape valve — but the v1 model is "skipping is just early-return."
+This means **every push starts a run**, even if no job's predicate matches.
+Skipped jobs show in the run record as skipped. For a personal forge this is
+fine; the run-creation cost is small and the explicit skip record is useful
+debugging information ("did my filter match?"). If push frequency ever makes
+this wasteful, a future pre-execution skip hook is the escape valve — but the v1
+model is "skipping is just early-return."
 
 ### Future: input args
 
-Source types that need configuration — cron schedules, webhook paths — can't be expressed as bare keywords. The planned shape is a constructor call returning a value the runner recognizes:
+Source types that need configuration — cron schedules, webhook paths — can't be
+expressed as bare keywords. The planned shape is a constructor call returning a
+value the runner recognizes:
 
 ```fennel
 (job :nightly-audit [(cron :daily)]
@@ -127,34 +184,65 @@ Source types that need configuration — cron schedules, webhook paths — can't
     (let [tick (jobs :hourly)] ...)))
 ```
 
-`cron`, `webhook`, etc. would be quire-provided functions in the eval scope. They return marker values; the runner inspects the inputs list for them, registers their event sources, instantiates runs when they fire. The `:as` keyword names the binding when the default name (the source type) would collide.
+`cron`, `webhook`, etc. would be quire-provided functions in the eval scope.
+They return marker values; the runner inspects the inputs list for them,
+registers their event sources, instantiates runs when they fire. The `:as`
+keyword names the binding when the default name (the source type) would collide.
 
-The same constructor form is the natural place for **cherry-picking job outputs** when that becomes desired: `(output :build :sha :as :commit)` would name a single output of an upstream job. Same mechanism, different target.
+The same constructor form is the natural place for
+**cherry-picking job outputs** when that becomes desired:
+`(output :build :sha :as :commit)` would name a single output of an upstream
+job. Same mechanism, different target.
 
-**v1 supports only string/keyword inputs.** Constructor calls are the planned extension for cron, webhook, and cherry-picking — not implemented. The shape above is settled enough to commit to; the implementation waits until cron is the second source we want.
+**v1 supports only string/keyword inputs.** Constructor calls are the planned
+extension for cron, webhook, and cherry-picking — not implemented. The shape
+above is settled enough to commit to; the implementation waits until cron is the
+second source we want.
 
 ### Validation
 
-Three structural rules at registration eval, plus one at parse time. All fail-closed.
+Three structural rules at registration eval, plus one at parse time. All
+fail-closed.
 
-1. **Acyclic.** No cycles in the input graph. Detected by Kahn's algorithm; error names the cycle.
-2. **Non-empty inputs.** Every job must list at least one input. The error tells the user what to fix:
-   `Job 'setup' has empty inputs. Pass [:quire/push] (or another input) as the second argument so it has something to fire it.`
-3. **Reachability.** Every job's transitive inputs must include at least one source ref. Pure job-to-job chains with no source at the root are dead code; the error names the orphaned jobs.
-4. **No `/` in user job ids** (parse time). Error: `Job id 'foo/bar' contains '/', which is reserved for the 'quire/' source namespace. Use 'foo-bar' or another delimiter.`
+1. **Acyclic.** No cycles in the input graph. Detected by Kahn's algorithm;
+   error names the cycle.
 
-A bad `ci.fnl` push gets a CI run that fails immediately with the parse error, same path as a Fennel syntax error.
+2. **Non-empty inputs.** Every job must list at least one input. The error tells
+   the user what to fix:
+
+   ```text
+   Job 'setup' has empty inputs. Pass [:quire/push] (or another input) as the second argument so it has something to fire it.
+   ```
+
+3. **Reachability.** Every job's transitive inputs must include at least one
+   source ref. Pure job-to-job chains with no source at the root are dead code;
+   the error names the orphaned jobs.
+
+4. **No `/` in user job ids** (parse time). Error:
+
+   ```text
+   Job id 'foo/bar' contains '/', which is reserved for the 'quire/' source namespace. Use 'foo-bar' or another delimiter.
+   ```
+
+A bad `ci.fnl` push gets a CI run that fails immediately with the parse error,
+same path as a Fennel syntax error.
 
 ## `run` — the only primitive
 
-`run` is a host-side Fennel function called when the job is about to execute. It receives the runtime handle and returns either:
+`run` is a host-side Fennel function called when the job is about to execute. It
+receives the runtime handle and returns either:
 
-* **A table** — the job's outputs. Available to dependent jobs through `(jobs <this-job>)`.
-* **`nil`** — the job is skipped. Dependents see `(jobs <this-job>)` return `nil`.
+* **A table** — the job's outputs. Available to dependent jobs through
+  `(jobs <this-job>)`.
+* **`nil`** — the job is skipped. Dependents see `(jobs <this-job>)` return
+  `nil`.
 
-That's the whole contract. No sugar layer, no introspection, no defaulting. The runner records what was returned.
+That's the whole contract. No sugar layer, no introspection, no defaulting. The
+runner records what was returned.
 
-Inside `run`, the function receives the **runtime table** as its argument. The most important primitive is `(sh cmd opts?)`, which runs a command in the run's environment and returns a result table:
+Inside `run`, the function receives the **runtime table** as its argument. The
+most important primitive is `(sh cmd opts?)`, which runs a command in the run's
+environment and returns a result table:
 
 ```fennel
 (job :test [:quire/push]
@@ -164,7 +252,9 @@ Inside `run`, the function receives the **runtime table** as its argument. The m
       (sh "cargo test"))))
 ```
 
-`(sh ...)` returns `{:exit :stdout :stderr :cmd}`. The run-fn can branch on that — checking exit, parsing stdout, deciding whether to issue follow-up commands. That dynamism is the whole reason ci.fnl is Fennel and not YAML:
+`(sh ...)` returns `{:exit :stdout :stderr :cmd}`. The run-fn can branch on that
+— checking exit, parsing stdout, deciding whether to issue follow-up commands.
+That dynamism is the whole reason ci.fnl is Fennel and not YAML:
 
 ```fennel
 (job :test-and-package [:quire/push]
@@ -179,41 +269,82 @@ Inside `run`, the function receives the **runtime table** as its argument. The m
              :test-stdout test.stdout}))))))
 ```
 
-If the test fails, the outer `(when ...)` returns nil → job skipped. If it passes, the package step runs and the function returns a custom output table. One mechanism, scales from "run a command" to "orchestrate a multi-step pipeline."
+If the test fails, the outer `(when ...)` returns nil → job skipped. If it
+passes, the package step runs and the function returns a custom output table.
+One mechanism, scales from "run a command" to "orchestrate a multi-step
+pipeline."
 
-`sh` is the only host-effect primitive. There is no `(container ...)` form — the runner sets up the run's environment and sandbox before the run-fn is invoked, and every `sh` call is a subprocess inside it. Making `sh` the chokepoint is what lets the in-process VM sandbox (`io`/`os`/`debug` removed from the execute VM) actually mean something — the script can't quietly bypass logging or persistence by reaching for `os.execute`.
+`sh` is the only host-effect primitive. There is no `(container ...)` form — the
+runner sets up the run's environment and sandbox before the run-fn is invoked,
+and every `sh` call is a subprocess inside it. Making `sh` the chokepoint is
+what lets the in-process VM sandbox (`io`/`os`/`debug` removed from the execute
+VM) actually mean something — the script can't quietly bypass logging or
+persistence by reaching for `os.execute`.
 
 ### Why `run` is "just a function"
 
-Earlier drafts of this design had three return shapes (string, list of strings, table) plus an `:outputs` field for declarative output extension plus a `:when` field for conditional firing plus an `:image` field for the default container image. All gone. They were paying for conveniences that aren't conveniences in a code-first config:
+Earlier drafts of this design had three return shapes (string, list of strings,
+table) plus an `:outputs` field for declarative output extension plus a `:when`
+field for conditional firing plus an `:image` field for the default container
+image. All gone. They were paying for conveniences that aren't conveniences in a
+code-first config:
 
-* **String sugar.** `:run "cargo test"` saves about ten characters over `(fn [{: sh}] (sh "cargo test"))`. Not worth a second mental model.
-* **`:outputs` declarative extension.** "Read coverage.json after the command exits" is a Fennel one-liner inside `run`: `(let [r (sh "...")] {:exit r.exit :coverage (read-json "coverage.json")})`. Helpers compose to clean up repetition.
-* **`:when`.** Returning `nil` from `run` already means "skip." Filtering and work end up in the same expression, which makes the intent more visible, not less.
+* **String sugar.** `:run "cargo test"` saves about ten characters over
+  `(fn [{: sh}] (sh "cargo test"))`. Not worth a second mental model.
+* **`:outputs` declarative extension.** "Read coverage.json after the command
+  exits" is a Fennel one-liner inside `run`:
+  `(let [r (sh "...")] {:exit r.exit :coverage (read-json "coverage.json")})`.
+  Helpers compose to clean up repetition.
+* **`:when`.** Returning `nil` from `run` already means "skip." Filtering and
+  work end up in the same expression, which makes the intent more visible, not
+  less.
 * **`:image`.** Gone with Docker. The environment comes from the repo's flake.
 
-The residual things that *aren't* "just functions" — the inputs list and the id — are the ones that genuinely need to be language-level. They define the graph and the identity. Everything else is user-space.
+The residual things that *aren't* "just functions" — the inputs list and the id
+— are the ones that genuinely need to be language-level. They define the graph
+and the identity. Everything else is user-space.
 
 ## Runtime primitives
 
-Exposed on the runtime table passed as the run-fn's argument. Accessing the runtime outside a run-fn raises an error.
+Exposed on the runtime table passed as the run-fn's argument. Accessing the
+runtime outside a run-fn raises an error.
 
-* `(runtime.jobs name)` — return outputs for `name` (a transitive ancestor of the calling job, or a source ref). Errors if `name` is not in the calling job's transitive inputs.
-* `(runtime.sh cmd opts?)` — run a command in the run's environment, return `{:exit :stdout :stderr :cmd}`. `cmd` is either a string (run under `sh -c`) or a non-empty sequence of strings (argv, no shell). `opts` accepts `:env` (table of overrides) and `:cwd` (path inside `/work`).
-* `(runtime.secret name)` — resolve a named secret from the operator's config. Errors if the name isn't declared.
-* `(runtime.read-file path)`, `(runtime.read-json path)`, `(runtime.write-file path content)` — workspace I/O. Paths relative to the workspace.
+* `(runtime.jobs name)` — return outputs for `name` (a transitive ancestor of
+  the calling job, or a source ref). Errors if `name` is not in the calling
+  job's transitive inputs.
+* `(runtime.sh cmd opts?)` — run a command in the run's environment, return
+  `{:exit :stdout :stderr :cmd}`. `cmd` is either a string (run under `sh -c`)
+  or a non-empty sequence of strings (argv, no shell). `opts` accepts `:env`
+  (table of overrides) and `:cwd` (path inside `/work`).
+* `(runtime.secret name)` — resolve a named secret from the operator's config.
+  Errors if the name isn't declared.
+* `(runtime.read-file path)`, `(runtime.read-json path)`,
+  `(runtime.write-file path content)` — workspace I/O. Paths relative to the
+  workspace.
 * `(runtime.log msg)` — append to the job's log file. Visible in the web UI.
-* `(runtime.env name)` — read an environment variable from the runner's environment.
+* `(runtime.env name)` — read an environment variable from the runner's
+  environment.
 
-Each of these blocks the Fennel function until it returns. Multi-`sh`-call parallelism inside one job is a v2 want; the v1 model is "the function runs sequentially, calling primitives that block."
+Each of these blocks the Fennel function until it returns. Multi-`sh`-call
+parallelism inside one job is a v2 want; the v1 model is "the function runs
+sequentially, calling primitives that block."
 
-`sh` is the only host-effect channel. It's always a local subprocess of `quire-ci`; where `quire-ci` itself runs is the runner's business. Stdout and stderr stay separated (no TTY); ordering is approximate but each chunk has its own timestamp in the log.
+`sh` is the only host-effect channel. It's always a local subprocess of
+`quire-ci`; where `quire-ci` itself runs is the runner's business. Stdout and
+stderr stay separated (no TTY); ordering is approximate but each chunk has its
+own timestamp in the log.
 
-> **v0 status:** `sh`, `secret`, and `jobs` are bound today. `sh` shells out on the host, unsandboxed. `read-file`/`read-json`/`write-file`, `log`, and `env` are planned and tracked separately.
+> **v0 status:** `sh`, `secret`, and `jobs` are bound today. `sh` shells out on
+> the host, unsandboxed. `read-file`/`read-json`/`write-file`, `log`, and `env`
+> are planned and tracked separately.
 
-The execute VM is to be sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the documented chokepoint for any host effect — `os.execute` and `io.open` are not available alternates. See [`design.md`](./design.md#fennel-evaluation).
+The execute VM is to be sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the
+documented chokepoint for any host effect — `os.execute` and `io.open` are not
+available alternates. See [`design.md`](./design.md#fennel-evaluation).
 
-`runtime` is also reachable as a module: `(let [{: sh : secret} (require :quire.runtime)] …)`. Same table, same closures — useful for library code that wants its dependencies explicit.
+`runtime` is also reachable as a module:
+`(let [{: sh : secret} (require :quire.runtime)] …)`. Same table, same closures
+— useful for library code that wants its dependencies explicit.
 
 ## A worked example
 
@@ -256,49 +387,117 @@ The execute VM is to be sandboxed (no `io`/`os`/`debug`), so `runtime.sh` is the
 
 What this expresses:
 
-* Every push fires a run. The test job checks `push.branch` and returns nil for non-main pushes; the build/deploy chain skips with it (their inputs are nil, their `(when ...)` checks see nil).
+* Every push fires a run. The test job checks `push.branch` and returns nil for
+  non-main pushes; the build/deploy chain skips with it (their inputs are nil,
+  their `(when ...)` checks see nil).
 * Tagged pushes additionally fire `:publish`, which has its own predicate.
-* The "test passed" check in `:build` is visible in code rather than implicit. More verbose than a `:when` field, but the verbosity is honest about what's happening.
-* All jobs share one environment, built from the repo's flake. `cargo`, `git`, and `scp` have to be in it.
+* The "test passed" check in `:build` is visible in code rather than implicit.
+  More verbose than a `:when` field, but the verbosity is honest about what's
+  happening.
+* All jobs share one environment, built from the repo's flake. `cargo`, `git`,
+  and `scp` have to be in it.
 
 ## Evaluation timing
 
-> **v0 status:** the three-context model below is the eventual target. Initial implementation collapses to a single in-process eval per run — registration and per-job execution happen together at run start. The model expands back out to three contexts when cross-job inputs (job B consuming job A's outputs) make per-job re-eval necessary.
+> **v0 status:** the three-context model below is the eventual target. Initial
+> implementation collapses to a single in-process eval per run — registration
+> and per-job execution happen together at run start. The model expands back out
+> to three contexts when cross-job inputs (job B consuming job A's outputs) make
+> per-job re-eval necessary.
 
-`ci.fnl` is evaluated in **three contexts**, all inside `quire-ci` (see [`design.md`](./design.md) for where that runs and the threat model):
+`ci.fnl` is evaluated in **three contexts**, all inside `quire-ci` (see
+[`design.md`](./design.md) for where that runs and the threat model):
 
-1. **Registration eval.** When `ci.fnl` changes on the default branch. The runner walks the resulting job set, runs structural validation (cycles, non-empty inputs, reachability, namespace rule). For v1, nothing else needs to happen here — `:quire/push` is implicit, requires no registration. When source types that need registration arrive (cron schedules, webhook routes), they'll be discovered here via the constructor form in inputs.
-2. **Run eval.** When a push arrives and a run starts. The runner evaluates `ci.fnl` to get the current job set, computes which jobs are reachable from `:quire/push`, schedules them.
-3. **Per-job eval.** When a job is about to execute, its `run` function is invoked with concrete input values.
+1. **Registration eval.** When `ci.fnl` changes on the default branch. The
+   runner walks the resulting job set, runs structural validation (cycles,
+   non-empty inputs, reachability, namespace rule). For v1, nothing else needs
+   to happen here — `:quire/push` is implicit, requires no registration. When
+   source types that need registration arrive (cron schedules, webhook routes),
+   they'll be discovered here via the constructor form in inputs.
+2. **Run eval.** When a push arrives and a run starts. The runner evaluates
+   `ci.fnl` to get the current job set, computes which jobs are reachable from
+   `:quire/push`, schedules them.
+3. **Per-job eval.** When a job is about to execute, its `run` function is
+   invoked with concrete input values.
 
-The three-context model means **`ci.fnl` is re-evaluated more than you might expect.** Pure functions, no caching across runs. This is fine — eval is fast — but worth knowing if a future helper does expensive work at the top level (parsing a large file, hitting a network endpoint). Top-level work runs three times per change, plus once per job. Move expensive work into `run` where it runs once per job execution.
+The three-context model means
+**`ci.fnl` is re-evaluated more than you might expect.** Pure functions, no
+caching across runs. This is fine — eval is fast — but worth knowing if a future
+helper does expensive work at the top level (parsing a large file, hitting a
+network endpoint). Top-level work runs three times per change, plus once per
+job. Move expensive work into `run` where it runs once per job execution.
 
 ## Open questions
 
-* **Source events with no matching jobs.** If `ci.fnl` has no jobs whose transitive inputs include `:quire/push`, do pushes still create empty runs? Probably no — skip silently. But worth being explicit.
-* **What's the exact set of runtime primitives?** `sh`, `read-file` are obvious. Less obvious: do we expose `tcp-connect`, `http-get`? They'd enable real "jobs as observers" patterns, but they're a long road into "Fennel is a real programming environment." Probably no, defer.
-* **Artifacts as inputs.** Job B with `[:build]` as inputs — does B's workspace start with build's artifacts already in place? Jobs in a run share one workspace, so artifacts written by job A are visible to job B by default. The open question is whether *outputs* declared from a job carry artifact paths the runner should pin for retention beyond the run.
-* **Error semantics inside `run`.** What if it throws? Job marked failed, exception text into the log. What if it returns a malformed value (not nil, not a table)? Mark failed, log a schema warning.
-* **Push payload size.** `:quire/push.files-changed` could be huge for a large merge. Do we cap it? Stream it differently? Defer to first time it bites.
-* **Composition across files.** A `quire/stdlib.fnl` of common helpers, or per-repo Fennel modules. Real want eventually; not v1.
-* **Pre-execution skip hook.** "Every push starts a run" is fine for personal scale. If it ever isn't, a hook that runs *before* workspace materialization to skip the whole run is the escape valve. Currently you can return nil from any `run` to skip that job, but the run still happens.
-* **Map-form variant trigger.** What's the threshold for switching from `(job id inputs run)` positional to `(job id {:inputs ... :run ... :extra ...})` map-form? First option that genuinely needs to exist at the job level — likely candidates would be per-job timeout or retry policy. None planned for v1.
+* **Source events with no matching jobs.** If `ci.fnl` has no jobs whose
+  transitive inputs include `:quire/push`, do pushes still create empty runs?
+  Probably no — skip silently. But worth being explicit.
+* **What's the exact set of runtime primitives?** `sh`, `read-file` are obvious.
+  Less obvious: do we expose `tcp-connect`, `http-get`? They'd enable real "jobs
+  as observers" patterns, but they're a long road into "Fennel is a real
+  programming environment." Probably no, defer.
+* **Artifacts as inputs.** Job B with `[:build]` as inputs — does B's workspace
+  start with build's artifacts already in place? Jobs in a run share one
+  workspace, so artifacts written by job A are visible to job B by default. The
+  open question is whether *outputs* declared from a job carry artifact paths
+  the runner should pin for retention beyond the run.
+* **Error semantics inside `run`.** What if it throws? Job marked failed,
+  exception text into the log. What if it returns a malformed value (not nil,
+  not a table)? Mark failed, log a schema warning.
+* **Push payload size.** `:quire/push.files-changed` could be huge for a large
+  merge. Do we cap it? Stream it differently? Defer to first time it bites.
+* **Composition across files.** A `quire/stdlib.fnl` of common helpers, or
+  per-repo Fennel modules. Real want eventually; not v1.
+* **Pre-execution skip hook.** "Every push starts a run" is fine for personal
+  scale. If it ever isn't, a hook that runs *before* workspace materialization
+  to skip the whole run is the escape valve. Currently you can return nil from
+  any `run` to skip that job, but the run still happens.
+* **Map-form variant trigger.** What's the threshold for switching from
+  `(job id inputs run)` positional to
+  `(job id {:inputs ... :run ... :extra ...})` map-form? First option that
+  genuinely needs to exist at the job level — likely candidates would be per-job
+  timeout or retry policy. None planned for v1.
 
 ## Locked-in decisions
 
-* **`(job id inputs run)`** — three positional arguments. No options map; if a fourth option ever needs to exist, that's the moment to introduce a map-form variant.
+* **`(job id inputs run)`** — three positional arguments. No options map; if a
+  fourth option ever needs to exist, that's the moment to introduce a map-form
+  variant.
 * **`id`** is a keyword; cannot contain `/`. Validation rule, parse-time error.
-* **`inputs`** is a non-empty list of names. Each is either a job id or a source ref (reserved name in the `quire/` namespace).
-* **v1 supports only strings/keywords in `inputs`.** Constructor calls (for cron, webhook, output cherry-picks) are the planned extension; shape settled, implementation deferred.
+* **`inputs`** is a non-empty list of names. Each is either a job id or a source
+  ref (reserved name in the `quire/` namespace).
+* **v1 supports only strings/keywords in `inputs`.** Constructor calls (for
+  cron, webhook, output cherry-picks) are the planned extension; shape settled,
+  implementation deferred.
 * **Builtins live under `quire/`**; user job ids cannot contain `/`.
 * **For v1, the only source is `:quire/push`.** Cron, webhook, manual deferred.
-* **Filtering happens inside `run`** by returning `nil`. Every push starts a run; jobs that return nil from `run` are skipped.
-* **Runtime table as argument.** Run-fns receive the runtime table as their single argument `(fn [{: sh : secret : jobs}] …)`. The table's `__index` metatable dispatches `sh`, `secret`, and `jobs` to closures over the active runtime. Zero-arg `(fn [] …)` still works (Lua discards extra args) but the one-arg form is preferred — it makes the dependency explicit and avoids relying on a global.
-* **`(runtime.jobs name)` is the only accessor for upstream outputs**, covering both source refs and job outputs. Transitive ancestors are visible; non-ancestors and unknown names raise a Lua error.
-* **Dependency graph derived from the inputs list**, not declared separately. No `:needs`.
-* **Four structural validations**: acyclic (registration eval), non-empty inputs (registration eval), reachability from a source (registration eval), no `/` in user job ids (parse time). All fail-closed with named-target error messages.
-* **`run` is a function** `(fn [runtime] …)` or `(fn [] …)`. Returns a table (the outputs) or `nil` (skipped). The runtime table is passed as the argument; zero-arg still works (Lua discards extra args). No sugar.
-* **`(runtime.sh cmd opts?)` is the only host-effect primitive.** A local subprocess; returns `{:exit :stdout :stderr :cmd}`. There is no `(container ...)` form. The execute VM is to be sandboxed (no `io`/`os`/`debug`) so `runtime.sh` is the documented chokepoint.
-* **No environment declaration in `ci.fnl`.** The toolchain comes from the repo's flake.
-* **Three eval contexts** — registration, run start, per job — all inside `quire-ci`. Sandboxing and threat model are in [`design.md`](./design.md).
-* **Source registration sourced from the default branch only** (relevant once registration becomes meaningful — for v1 it's a no-op since `:quire/push` needs no registration).
+* **Filtering happens inside `run`** by returning `nil`. Every push starts a
+  run; jobs that return nil from `run` are skipped.
+* **Runtime table as argument.** Run-fns receive the runtime table as their
+  single argument `(fn [{: sh : secret : jobs}] …)`. The table's `__index`
+  metatable dispatches `sh`, `secret`, and `jobs` to closures over the active
+  runtime. Zero-arg `(fn [] …)` still works (Lua discards extra args) but the
+  one-arg form is preferred — it makes the dependency explicit and avoids
+  relying on a global.
+* **`(runtime.jobs name)` is the only accessor for upstream outputs**, covering
+  both source refs and job outputs. Transitive ancestors are visible;
+  non-ancestors and unknown names raise a Lua error.
+* **Dependency graph derived from the inputs list**, not declared separately. No
+  `:needs`.
+* **Four structural validations**: acyclic (registration eval), non-empty inputs
+  (registration eval), reachability from a source (registration eval), no `/` in
+  user job ids (parse time). All fail-closed with named-target error messages.
+* **`run` is a function** `(fn [runtime] …)` or `(fn [] …)`. Returns a table
+  (the outputs) or `nil` (skipped). The runtime table is passed as the argument;
+  zero-arg still works (Lua discards extra args). No sugar.
+* **`(runtime.sh cmd opts?)` is the only host-effect primitive.** A local
+  subprocess; returns `{:exit :stdout :stderr :cmd}`. There is no
+  `(container ...)` form. The execute VM is to be sandboxed (no
+  `io`/`os`/`debug`) so `runtime.sh` is the documented chokepoint.
+* **No environment declaration in `ci.fnl`.** The toolchain comes from the
+  repo's flake.
+* **Three eval contexts** — registration, run start, per job — all inside
+  `quire-ci`. Sandboxing and threat model are in [`design.md`](./design.md).
+* **Source registration sourced from the default branch only** (relevant once
+  registration becomes meaningful — for v1 it's a no-op since `:quire/push`
+  needs no registration).

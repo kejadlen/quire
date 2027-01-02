@@ -31,9 +31,9 @@ Out of scope:
 
 ## Background
 
-The repo sidebar already renders `https://{host}/{repo}.git` as the clone
-URL (`RepoHomeTemplate::clone_url` in
-`quire-server/src/quire/web/templates.rs`), but no route serves it. Today the only transport is SSH: host sshd dispatches
+The repo sidebar already renders `https://{host}/{repo}.git` as the clone URL
+(`RepoHomeTemplate::clone_url` in `quire-server/src/quire/web/templates.rs`),
+but no route serves it. Today the only transport is SSH: host sshd dispatches
 into `quire exec`, which runs `git-upload-pack` or `git-receive-pack`.
 
 Git ships `git http-backend`, a CGI program that implements the server side

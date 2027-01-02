@@ -4,10 +4,15 @@
 [global]
 exclude = ["target"]
 
-# Prose is a mix of wrapped and unwrapped paragraphs; don't police line
-# length.
+# Wrap at 80 columns. `just fmt` rewraps paragraphs with a line that is too
+# long and leaves the rest alone. Code can't be rewrapped, and MD060 sizes
+# tables.
 [MD013]
-enabled = false
+enabled = true
+line-length = 80
+code-blocks = false
+tables = false
+reflow = true
 
 # Pad tables so they read as a grid in plaintext, not just rendered. A table
 # whose aligned rows would pass 120 columns stays compact instead, so it

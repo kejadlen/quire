@@ -1,9 +1,9 @@
 # Quire — Style Guide
 
-> A self-hosted personal source forge. jj-native. Text-first. JavaScript-optional.
-> This guide is the canonical reference for any agent producing UI, copy, or
-> markup for Quire. It is prescriptive about tokens and vocabulary, looser
-> about layout — read it through before you build.
+> A self-hosted personal source forge. jj-native. Text-first.
+> JavaScript-optional. This guide is the canonical reference for any agent
+> producing UI, copy, or markup for Quire. It is prescriptive about tokens and
+> vocabulary, looser about layout — read it through before you build.
 
 ---
 

@@ -34,7 +34,8 @@ inherits it from `quire`. TLS trusts the system certificate store.
 `QUIRE_LOG` sets what is written to stderr, as a `tracing` filter; unset, only
 errors are logged. It does not affect traces or Sentry, which see spans and
 events at `info` and above. The one exception: Sentry ignores the TLS
-certificate verifier's own log lines, because the failed request is reported too.
+certificate verifier's own log lines, because the failed request is reported
+too.
 
 Each web request is an `http_request` span, with a `git` span for each git
 command a page runs and a `highlight` span for each file or README code block.

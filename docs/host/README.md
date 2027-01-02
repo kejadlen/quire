@@ -84,4 +84,5 @@ gone: CI now assumes Nix (see [`ci/design.md`](../ci/design.md)). Don't mount
 the socket — it's root-equivalent on the host and nothing uses it.
 
 Running quire as a NixOS service instead of a container would replace most of
-this document; see [`ideas/run-quire-natively.md`](../ideas/run-quire-natively.md).
+this document; see
+[`ideas/run-quire-natively.md`](../ideas/run-quire-natively.md).
